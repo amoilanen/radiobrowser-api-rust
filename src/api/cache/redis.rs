@@ -25,8 +25,7 @@ impl RedisCache {
     fn set_internal(&mut self, key: &str, value: &str, expire: u16) -> Result<(), Box<dyn Error>> {
         let client = redis::Client::open(self.cache_url.clone())?;
         let mut con = client.get_connection()?;
-        let expire: u64 = expire.into();
-        con.set_ex(key, value, expire)?;
+        con.set_ex(key, value, expire as u64)?;
         Ok(())
     }
     pub fn get(&self, key: &str) -> Option<String> {
