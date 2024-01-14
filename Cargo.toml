@@ -8,21 +8,21 @@ version = "0.7.24"
 edition = "2021"
 
 [dependencies]
-av-stream-info-rust = "0.10.3"
+av-stream-info-rust = "0.10.4"
 celes = "2.4.0"
 chrono = { version = "0.4.31", features = ["serde"] }
-clap = { version = "4.4.15", features = ["cargo", "env"] }
+clap = { version = "4.4.16", features = ["cargo", "env"] }
 csv = "1.3.0"
 dns-lookup = "2.0.4"
 fern = { version = "0.6.2", features = ["colored"] }
-handlebars = "4.5.0"
+handlebars = "5.0.0"
 hostname = "0.3.1"
 humantime = "2.1.0"
-icecast-stats = { version = "0.1.1" }
+icecast-stats = { version = "0.1.2" }
 log = "0.4.20"
-memcache = "0.17.0"
-mysql = "24.0.0"
-mysql_common = { features = ["chrono"] }
+memcache = "0.17.1"
+mysql = { version = "24.0.0", features = [] }
+mysql_common = { version = "0.30.6", features = ["chrono"] }
 native-tls = "0.2.11"
 once_cell = "1.19.0"
 percent-encoding = "2.3.1"
@@ -39,7 +39,7 @@ threadpool = "1.8.1"
 toml = "0.8.8"
 url = "2.5.0"
 uuid = { version = "1.6.1", features = ["serde", "v4"] }
-website-icon-extract = "0.5.2"
+website-icon-extract = "0.5.3"
 xml_writer = "0.4.0"
 
 [package.metadata.deb]
