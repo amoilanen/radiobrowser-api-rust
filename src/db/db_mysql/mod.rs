@@ -492,7 +492,7 @@ impl DbConnection for MysqlConnection {
         let query = "WITH myrows AS (select StationUuid,ChangeUuid,StationChangeID,ROW_NUMBER() OVER (PARTITION BY StationUuid ORDER BY Creation DESC) AS rn FROM StationHistory) SELECT StationChangeID FROM myrows WHERE rn > :entries;";
         let mut conn = self.pool.get_conn()?;
         let list: Vec<u64> = conn.exec_map(query, params!(entries), |(changeid,)| changeid)?;
-        conn.exec_batch("DELETE FROM StationHistory WHERE StationChangeID=:changeid", list.iter().map(|item| params!(item)))?;
+        conn.exec_batch("DELETE FROM StationHistory WHERE StationChangeID=:changeid", list.iter().map(|changeid| params!(changeid)))?;
         Ok(())
     }
 
