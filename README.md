@@ -26,6 +26,10 @@ There is an official deployment of this software that is also freely usable at h
 
 You can do a native setup or a docker setup
 
+## Requirements
+
+* Mysql 8.0 or MariaDB 10.2.1 (window functions)
+
 ### easy all-in-one docker setup with automatic TLS from Let's Encrypt
 
 #### install
