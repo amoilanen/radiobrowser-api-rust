@@ -487,6 +487,15 @@ impl DbConnection for MysqlConnection {
         Ok(())
     }
 
+    fn delete_from_history_more_than_entries(&mut self, entries: u64) -> Result<(), mysql::Error> {
+        trace!("delete_removed_from_history()");
+        let query = "WITH myrows AS (select StationUuid,ChangeUuid,StationChangeID,ROW_NUMBER() OVER (PARTITION BY StationUuid ORDER BY Creation DESC) AS rn FROM StationHistory) SELECT StationChangeID FROM myrows WHERE rn > :entries;";
+        let mut conn = self.pool.get_conn()?;
+        let list: Vec<u64> = conn.exec_map(query, params!(entries), |(changeid,)| changeid)?;
+        conn.exec_batch("DELETE FROM StationHistory WHERE StationChangeID=:changeid", list.iter().map(|item| params!(item)))?;
+        Ok(())
+    }
+
     fn delete_removed_from_history(&mut self) -> Result<(), mysql::Error> {
         trace!("delete_removed_from_history()");
         let query = "DELETE h FROM StationHistory h LEFT JOIN Station s ON s.StationUuid=h.StationUuid WHERE s.Tags IS NULL;";

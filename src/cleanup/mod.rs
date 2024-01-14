@@ -10,7 +10,11 @@ pub fn do_cleanup<C>(
     checks_timeout: u64,
     clicks_timeout: u64,
     unused_streaming_server_timeout: u64,
-) -> Result<(), Box<dyn Error>> where C: DbConnection {
+    max_station_history: u64,
+) -> Result<(), Box<dyn Error>>
+where
+    C: DbConnection,
+{
     let checks_hour = conn_new_style.get_station_count_todo(1)?;
     let checks_day = conn_new_style.get_station_count_todo(24)?;
     let stations_broken = conn_new_style.get_station_count_broken()?;
@@ -23,6 +27,9 @@ pub fn do_cleanup<C>(
     if delete {
         conn_new_style.delete_never_working(broken_stations_never_working_timeout)?;
         conn_new_style.delete_were_working(broken_stations_timeout)?;
+        if max_station_history > 0 {
+            conn_new_style.delete_from_history_more_than_entries(max_station_history)?;
+        }
         conn_new_style.delete_old_checks(checks_timeout)?;
         conn_new_style.delete_old_clicks(clicks_timeout)?;
         conn_new_style.delete_removed_from_history()?;

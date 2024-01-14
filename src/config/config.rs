@@ -28,6 +28,7 @@ pub struct Config {
     pub checks_timeout: Duration,
     pub click_valid_timeout: Duration,
     pub clicks_timeout: Duration,
+    pub max_station_history: u64,
     pub unused_streaming_server_timeout: Duration,
     pub concurrency: usize,
     pub connection_string: String,

@@ -833,6 +833,7 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         get_option_number(&matches, &config, "chunk-size-changes", 999999)? as usize;
     let chunk_size_checks =
         get_option_number(&matches, &config, "chunk-size-checks", 999999)? as usize;
+    let max_station_history = get_option_number(&matches, &config, "max-station-history", 10)? as u64;
 
     let cache_type_str: String =
         get_option_string(&matches, &config, "cache-type", String::from("none"))?;
@@ -879,6 +880,7 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         checks_timeout,
         click_valid_timeout,
         clicks_timeout,
+        max_station_history,
         unused_streaming_server_timeout,
         concurrency,
         connection_string,

@@ -83,6 +83,7 @@ pub trait DbConnection {
     fn delete_stations(&self, stationuuids: &[String]) -> Result<(), mysql::Error>;
     fn delete_old_checks(&mut self, seconds: u64) -> Result<(), mysql::Error>;
     fn delete_old_clicks(&mut self, seconds: u64) -> Result<(), mysql::Error>;
+    fn delete_from_history_more_than_entries(&mut self, entries: u64) -> Result<(), mysql::Error>;
     fn delete_removed_from_history(&mut self) -> Result<(), mysql::Error>;
     fn delete_unused_streaming_servers(&mut self, seconds: u64) -> Result<(), mysql::Error>;
     fn delete_change_by_uuid(&mut self, changeuuids: &[String]) -> Result<(), mysql::Error>;

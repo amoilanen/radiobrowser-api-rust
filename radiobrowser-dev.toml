@@ -122,6 +122,8 @@ clicks-timeout = "30days"
 unused-streaming-server-timeout = "1day"
 ## reload / redownload some config files
 refresh-config-interval = "1day"
+## Delete older station history items, 0 deactivates deletion
+max-station-history = "5"
 
 ## Mirroring
 ## =========
