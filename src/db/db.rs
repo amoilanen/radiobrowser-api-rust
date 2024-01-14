@@ -77,24 +77,24 @@ pub trait DbConnection {
 
     fn insert_clicks(&self, list: &Vec<StationClickItemNew>) -> Result<(), Box<dyn Error>>;
 
-    fn delete_never_working(&mut self, seconds: u64) -> Result<(), Box<dyn Error>>;
-    fn delete_were_working(&mut self, seconds: u64) -> Result<(), Box<dyn Error>>;
-    fn get_duplicated_stations(&self, column_key: &str, max_duplicates: usize) -> Result<Vec<String>, Box<dyn Error>>;
-    fn delete_stations(&self, stationuuids: &[String]) -> Result<(), Box<dyn Error>>;
-    fn delete_old_checks(&mut self, seconds: u64) -> Result<(), Box<dyn Error>>;
-    fn delete_old_clicks(&mut self, seconds: u64) -> Result<(), Box<dyn Error>>;
-    fn delete_removed_from_history(&mut self) -> Result<(), Box<dyn Error>>;
-    fn delete_unused_streaming_servers(&mut self, seconds: u64) -> Result<(), Box<dyn Error>>;
-    fn delete_change_by_uuid(&mut self, changeuuids: &[String]) -> Result<(), Box<dyn Error>>;
-    fn remove_unused_ip_infos_from_stationclicks(&mut self, seconds: u64) -> Result<(), Box<dyn Error>>;
-    fn calc_country_field(&mut self) -> Result<(), Box<dyn Error>>;
-    fn resethistory(&mut self) -> Result<(), Box<dyn Error>>;
+    fn delete_never_working(&mut self, seconds: u64) -> Result<(), mysql::Error>;
+    fn delete_were_working(&mut self, seconds: u64) -> Result<(), mysql::Error>;
+    fn get_duplicated_stations(&self, column_key: &str, max_duplicates: usize) -> Result<Vec<String>, mysql::Error>;
+    fn delete_stations(&self, stationuuids: &[String]) -> Result<(), mysql::Error>;
+    fn delete_old_checks(&mut self, seconds: u64) -> Result<(), mysql::Error>;
+    fn delete_old_clicks(&mut self, seconds: u64) -> Result<(), mysql::Error>;
+    fn delete_removed_from_history(&mut self) -> Result<(), mysql::Error>;
+    fn delete_unused_streaming_servers(&mut self, seconds: u64) -> Result<(), mysql::Error>;
+    fn delete_change_by_uuid(&mut self, changeuuids: &[String]) -> Result<(), mysql::Error>;
+    fn remove_unused_ip_infos_from_stationclicks(&mut self, seconds: u64) -> Result<(), mysql::Error>;
+    fn calc_country_field(&mut self) -> Result<(), mysql::Error>;
+    fn resethistory(&mut self) -> Result<(), mysql::Error>;
     
-    fn get_stations_with_empty_icon(&mut self) -> Result<Vec<(String, String)>, Box<dyn Error>>;
-    fn get_stations_with_non_empty_icon(&mut self) -> Result<Vec<(String, String)>, Box<dyn Error>>;
-    fn update_station_auto(&mut self, station: &DbStationItem, reason: &str) -> Result<(), Box<dyn Error>>;
+    fn get_stations_with_empty_icon(&mut self) -> Result<Vec<(String, String)>, mysql::Error>;
+    fn get_stations_with_non_empty_icon(&mut self) -> Result<Vec<(String, String)>, mysql::Error>;
+    fn update_station_auto(&mut self, station: &DbStationItem, reason: &str) -> Result<(), mysql::Error>;
 
-    fn update_stations_clickcount(&self) -> Result<(), Box<dyn Error>>;
+    fn update_stations_clickcount(&self) -> Result<(), mysql::Error>;
 
     fn get_stations_multi_items(&self, column_name: &str) -> Result<HashMap<String, (u32,u32)>, Box<dyn Error>>;
     fn get_cached_items(&self, table_name: &str, column_name: &str) -> Result<HashMap<String, (u32, u32)>, Box<dyn Error>>;
