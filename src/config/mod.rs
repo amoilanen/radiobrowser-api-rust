@@ -535,6 +535,14 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
                 .num_args(1),
         )
         .arg(
+            Arg::new("unused-streaming-server-timeout")
+                .long("unused_streaming_server_timeout")
+                .value_name("UNUSED_STREAMING_SERVER_TIMEOUT")
+                .help("Unused streaming servers are removed after this timespan.")
+                .env("UNUSED_STREAMING_SERVER_TIMEOUT")
+                .num_args(1),
+        )
+        .arg(
             Arg::new("max-depth")
                 .long("max_depth")
                 .value_name("MAX_DEPTH")
@@ -800,7 +808,8 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         get_option_duration(&matches, &config, "checks-timeout", String::from("30days"))?;
     let clicks_timeout =
         get_option_duration(&matches, &config, "clicks-timeout", String::from("30days"))?;
-
+    let unused_streaming_server_timeout = 
+        get_option_duration(&matches, &config, "unused-streaming-server-timeout", String::from("1day"))?;
     let language_replace_filepath = get_option_string(
         &matches,
         &config,
@@ -870,6 +879,7 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         checks_timeout,
         click_valid_timeout,
         clicks_timeout,
+        unused_streaming_server_timeout,
         concurrency,
         connection_string,
         delete,

@@ -118,6 +118,8 @@ broken-stations-timeout = "30days"
 checks-timeout = "30days"
 ## Checks are removed after this timespan.
 clicks-timeout = "30days"
+## Unused streaming servers are removed after this timespan.
+unused-streaming-server-timeout = "1day"
 ## reload / redownload some config files
 refresh-config-interval = "1day"
 

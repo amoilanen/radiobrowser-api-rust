@@ -137,6 +137,7 @@ where
                 config.broken_stations_timeout.as_secs(),
                 config.checks_timeout.as_secs(),
                 config.clicks_timeout.as_secs(),
+                config.unused_streaming_server_timeout.as_secs(),
             );
             if let Err(error) = result {
                 error!("Error: {}", error);

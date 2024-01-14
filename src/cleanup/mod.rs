@@ -9,6 +9,7 @@ pub fn do_cleanup<C>(
     broken_stations_timeout: u64,
     checks_timeout: u64,
     clicks_timeout: u64,
+    unused_streaming_server_timeout: u64,
 ) -> Result<(), Box<dyn Error>> where C: DbConnection {
     let checks_hour = conn_new_style.get_station_count_todo(1)?;
     let checks_day = conn_new_style.get_station_count_todo(24)?;
@@ -25,7 +26,7 @@ pub fn do_cleanup<C>(
         conn_new_style.delete_old_checks(checks_timeout)?;
         conn_new_style.delete_old_clicks(clicks_timeout)?;
         conn_new_style.delete_removed_from_history()?;
-        conn_new_style.delete_unused_streaming_servers(24 * 60 * 60)?;
+        conn_new_style.delete_unused_streaming_servers(unused_streaming_server_timeout)?;
     }
 
     conn_new_style.update_stations_clickcount()?;
