@@ -5,11 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.7.25] TBD
+### Added
+* Unused streaming servers are removed after this timespan (unused-streaming-server-timeout)
+* Delete older station history items, 0 deactivates deletion (max-station-history)
+### Fixed
+* deps upgraded
+
 ## [0.7.24] 2022-05-01
 ### Fixed
 * CLI: cleanup history did not correctly find duplicates
 * CHECK: update all fields for stations
 * CHECK: do check first and then local corrections
+
 ## [0.7.23] 2022-04-18
 ### Added
 * CLI: basic cli commands for database maintenance
