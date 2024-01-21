@@ -4,7 +4,7 @@ stages:
   - release
 
 variables:
-  PKG_DIST: "radiobrowser-dist.tar.gz"
+  PKG_DIST: "radiobrowser-dist-${CI_COMMIT_TAG}.tar.gz"
   PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/releases/${CI_COMMIT_TAG}"
   RUST_VERSION: "1.75.0"
 
@@ -88,8 +88,14 @@ release:
   image: registry.gitlab.com/gitlab-org/release-cli:latest
   rules:
     - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(\-\w{2,8})?$/'
+  variables:
+    PKG_DEB_1: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_20.04_amd64.deb"
+    PKG_DEB_2: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_22.04_amd64.deb"
+    PKG_DEB_3: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_23.10_amd64.deb"
   script:
     - |
       release-cli create --name "Release $CI_COMMIT_TAG" --tag-name $CI_COMMIT_TAG \
-        --assets-link "{\"name\":\"${DARWIN_AMD64_BINARY}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DIST}\"}" \
-        --assets-link "{\"name\":\"${LINUX_AMD64_BINARY}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DEB}\"}"
+        --assets-link "{\"name\":\"${PKG_DIST}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DIST}\"}" \
+        --assets-link "{\"name\":\"${PKG_DEB_1}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DEB_1}\"}" \
+        --assets-link "{\"name\":\"${PKG_DEB_2}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DEB_2}\"}" \
+        --assets-link "{\"name\":\"${PKG_DEB_3}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DEB_3}\"}"
