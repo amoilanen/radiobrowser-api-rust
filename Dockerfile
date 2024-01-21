@@ -10,6 +10,7 @@ RUN cargo build --release
 
 FROM ubuntu:mantic
 EXPOSE 8080
+RUN apt-get update && apt-get install -y libssl3 && apt-get clean autoclean && apt-get autoremove --yes && rm -rf /var/lib/{apt,dpkg,cache,log}/
 COPY --from=0 /app/target/release/radiobrowser-api-rust /usr/bin/
 COPY --from=0 /app/static/ /usr/lib/radiobrowser/static/
 COPY --from=0 /app/etc/config-example.toml /etc/radiobrowser/config.toml
