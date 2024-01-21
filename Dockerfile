@@ -1,21 +1,20 @@
-FROM alpine:3.14
+FROM ubuntu:mantic
 ADD . /app
 WORKDIR /app
-RUN apk update
-RUN apk add rustup openssl-dev gcc g++
-RUN rustup-init -y
+RUN apt-get update && apt-get install -y build-essential curl pkgconf libssl-dev
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o rustup-init
+RUN sh rustup-init -y --default-toolchain=1.75.0
 ENV PATH="/root/.cargo/bin:$PATH"
 RUN cargo build --release
 
-FROM alpine:3.14
+FROM ubuntu:mantic
 EXPOSE 8080
 COPY --from=0 /app/target/release/radiobrowser-api-rust /usr/bin/
 COPY --from=0 /app/static/ /usr/lib/radiobrowser/static/
 COPY --from=0 /app/etc/config-example.toml /etc/radiobrowser/config.toml
 COPY --from=0 /app/etc/*.csv /etc/radiobrowser/
-RUN addgroup -S radiobrowser && \
- adduser -S -G radiobrowser radiobrowser && \
- apk add libgcc && \
+RUN groupadd -r radiobrowser && \
+ useradd -r -g radiobrowser radiobrowser && \
  mkdir -p /var/log/radiobrowser/ && \
  chown -R radiobrowser:radiobrowser /var/log/radiobrowser/ && \
  chmod go+r /etc/radiobrowser/config.toml
