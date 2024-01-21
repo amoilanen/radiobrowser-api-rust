@@ -16,7 +16,7 @@ build:release:
   script:
     - rustc --version && cargo --version
     - cargo build --release
-    - bash -x builddist.sh
+    - bash -x builddist.sh ${PKG_DIST}
   artifacts:
     paths:
       - ${PKG_DIST}
