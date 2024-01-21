@@ -31,10 +31,12 @@ build:deb:
   script:
     - apt-get update && apt-get install -y build-essential curl pkgconf libssl-dev
     - curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain ${RUST_VERSION}
-    - rustc --version && cargo --version
-    - cargo install cargo-deb
-    - cargo build --release
-    - cargo deb -o ${PKG_DEB}
+    - |
+      rustc --version && cargo --version
+      source $HOME/.cargo/env
+      cargo install cargo-deb
+      cargo build --release
+      cargo deb -o ${PKG_DEB}
   artifacts:
     paths:
       - ${PKG_DEB}
