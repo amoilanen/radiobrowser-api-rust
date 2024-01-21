@@ -1,9 +1,10 @@
 FROM ubuntu:mantic
 ADD . /app
 WORKDIR /app
+ARG RUST_VERSION
 RUN apt-get update && apt-get install -y build-essential curl pkgconf libssl-dev
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o rustup-init
-RUN sh rustup-init -y --default-toolchain=1.75.0
+RUN sh rustup-init -y --default-toolchain=${RUST_VERSION}
 ENV PATH="/root/.cargo/bin:$PATH"
 RUN cargo build --release
 
