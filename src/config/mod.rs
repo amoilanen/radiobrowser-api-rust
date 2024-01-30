@@ -601,6 +601,14 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
                 .num_args(1),
         )
         .arg(
+            Arg::new("max-station-history")
+                .long("max-station-history")
+                .value_name("MAX_STATION_HISTORY")
+                .help("keep only last x station history items")
+                .env("MAX_STATION_HISTORY")
+                .num_args(1),
+        )
+        .arg(
             Arg::new("delete")
                 .short('x')
                 .long("delete")

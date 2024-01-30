@@ -413,18 +413,6 @@ impl DbConnection for MysqlConnection {
         let query_update = "UPDATE Station SET Country=:country WHERE CountryCode=:countrycode";
         transaction.exec_batch(query_update, list)?;
         trace!("calc_country_field() 3");
-        /*
-        let query_select = "SELECT DISTINCT(CountryCode) FROM Station";
-        let result: Vec<String> = transaction.query(query_select)?;
-        for c in result {
-            match Country::from_alpha2(&c) {
-                Ok(_)=>{},
-                Err(_)=>{
-                    warn!("Unknown countrycode '{}'", c);
-                }
-            }
-        }
-        */
         transaction.commit()?;
         trace!("calc_country_field() 4");
 
