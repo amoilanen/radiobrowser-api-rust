@@ -7,7 +7,6 @@ use crate::db::db_error::DbError;
 use crate::db::models::DbStreamingServer;
 use crate::db::models::DbStreamingServerNew;
 use mysql::Opts;
-use mysql::Params;
 use std::collections::HashSet;
 use url::Url;
 
@@ -45,7 +44,7 @@ pub struct MysqlConnection {
 impl MysqlConnection {
     const COLUMNS: &'static str =
         "StationID,ChangeUuid,StationUuid,Name,Url,Homepage,Favicon,UrlCache,
-    Tags,Country,CountryCode,Subcountry,Language,Votes,
+    Tags,CountryCode,Subcountry,Language,Votes,
     Creation,
     Date_Format(Creation,'%Y-%m-%d %H:%i:%s') AS CreationFormated,
     Codec,Bitrate,Hls,LastCheckOK,
@@ -395,8 +394,8 @@ impl DbConnection for MysqlConnection {
         transaction.query_drop("UPDATE Station SET CountryCode=UPPER(CountryCode)")?;
         transaction.query_drop("UPDATE StationHistory SET CountryCode=UPPER(CountryCode)")?;
 
+        /*
         trace!("calc_country_field() 1");
-
         let query_select = "SELECT DISTINCT(CountryCode) FROM Station";
         let result: Vec<String> = transaction.query(query_select)?;
         let list: Vec<Params> = result
@@ -412,6 +411,7 @@ impl DbConnection for MysqlConnection {
         trace!("calc_country_field() 2");
         let query_update = "UPDATE Station SET Country=:country WHERE CountryCode=:countrycode";
         transaction.exec_batch(query_update, list)?;
+        */
         trace!("calc_country_field() 3");
         transaction.commit()?;
         trace!("calc_country_field() 4");

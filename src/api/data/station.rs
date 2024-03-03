@@ -468,7 +468,7 @@ impl From<DbStationItem> for Station {
             homepage: item.homepage,
             favicon: item.favicon,
             tags: item.tags,
-            country: item.country,
+            country: String::new(),
             countrycode: item.countrycode,
             iso_3166_2: item.iso_3166_2,
             state: item.state,

@@ -548,5 +548,9 @@ r#"ALTER TABLE StationHistory DROP COLUMN CountrySubdivisionCode;"#);
 r#"ALTER TABLE StationHistory MODIFY COLUMN Language VARCHAR(100) NULL;"#,
 r#"ALTER TABLE StationHistory MODIFY COLUMN Language VARCHAR(50) NULL;"#);
 
+    migrations.add_migration("20240130_235600_Delete_Station_Country",
+r#"ALTER TABLE Station DROP COLUMN Country;"#,
+r#"ALTER TABLE Station ADD COLUMN Country varchar(50) DEFAULT NULL COLLATE utf8mb4_unicode_ci;"#);
+
     Ok(migrations)
 }
