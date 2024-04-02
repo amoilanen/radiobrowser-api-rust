@@ -10,6 +10,7 @@ pub use config::ConfigSubCommand;
 pub use config_error::ConfigError;
 use humantime;
 use once_cell::sync::OnceCell;
+use uuid::Uuid;
 use std::error::Error;
 use std::fs;
 use std::time::Duration;
@@ -17,6 +18,7 @@ use std::{collections::HashMap, sync::Mutex};
 
 static INSTANCE_CONFIG: OnceCell<Mutex<Config>> = OnceCell::new();
 static INSTANCE_LANGUAGE_TO_CODE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
+static INSTANCE_STREAM_DELETE: OnceCell<Mutex<Vec<Uuid>>> = OnceCell::new();
 static INSTANCE_LANGUAGE_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 static INSTANCE_TAG_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 
@@ -58,6 +60,16 @@ pub fn load_all_extra_configs(c: &Config) -> Result<(), Box<dyn Error>> {
         Err(err) => warn!(
             "Unable to load file '{}': {}",
             &c.language_to_code_filepath, err
+        ),
+    }
+    match data_mapping_item::read_list_csv_file(&c.streams_to_delete_filepath) {
+        Ok(data) => {
+            let m = INSTANCE_STREAM_DELETE.get_or_init(|| Mutex::new(data.clone()));
+            *(m.lock()?) = data;
+        }
+        Err(err) => warn!(
+            "Unable to load file '{}': {}",
+            &c.streams_to_delete_filepath, err
         ),
     }
     Ok(())
@@ -297,6 +309,13 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
                 .value_name("LANGUAGE_TO_CODE_FILE")
                 .help("Path to csv file for language to code mapping")
                 .env("LANGUAGE_TO_CODE_FILE")
+                .num_args(1),
+        ).arg(
+            Arg::new("stream-deletion-list")
+                .long("stream-deletion-list")
+                .value_name("STREAMS_DELETE")
+                .help("Path to csv file to delete streams by uuid")
+                .env("STREAMS_DELETE")
                 .num_args(1),
         ).arg(
             Arg::new("log-json")
@@ -836,6 +855,13 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         "language-to-code-file",
         "language-to-code.csv".to_string(),
     )?;
+    let streams_to_delete_filepath = get_option_string(
+        &matches,
+        &config,
+        "stream-deletion-list",
+        "delete-stream-by-uuid.csv".to_string(),
+    )?;
+    
 
     let chunk_size_changes =
         get_option_number(&matches, &config, "chunk-size-changes", 999999)? as usize;
@@ -927,6 +953,7 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         language_replace_filepath,
         tag_replace_filepath,
         language_to_code_filepath,
+        streams_to_delete_filepath,
         enable_extract_favicon,
         recheck_existing_favicon,
         favicon_size_min,
