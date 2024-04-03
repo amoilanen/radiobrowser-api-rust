@@ -47,8 +47,8 @@ You can do a native setup or a docker setup
 mkdir -p /srv/radiobrowser
 cd /srv/radiobrowser
 # download docker-compose file
-wget https://raw.githubusercontent.com/segler-alex/radiobrowser-api-rust/stable/docker-compose-traefik.yml -O docker-compose-traefik.yml
-wget https://raw.githubusercontent.com/segler-alex/radiobrowser-api-rust/stable/traefik-dyn-config.toml -O traefik-dyn-config.toml
+wget "https://gitlab.com/radiobrowser/radiobrowser-api-rust/-/raw/master/docker-compose-traefik.yml?ref_type=heads" -O docker-compose-traefik.yml
+wget "https://gitlab.com/radiobrowser/radiobrowser-api-rust/-/raw/master/traefik-dyn-config.toml?ref_type=heads" -O traefik-dyn-config.toml
 # create database save directory
 mkdir -p dbdata
 # create ssl certificate cache file
@@ -78,8 +78,8 @@ ufw enable
 ```bash
 # update compose file
 cd /srv/radiobrowser
-wget https://raw.githubusercontent.com/segler-alex/radiobrowser-api-rust/stable/docker-compose-traefik.yml -O docker-compose-traefik.yml
-wget https://raw.githubusercontent.com/segler-alex/radiobrowser-api-rust/stable/traefik-dyn-config.toml -O traefik-dyn-config.toml
+wget "https://gitlab.com/radiobrowser/radiobrowser-api-rust/-/raw/master/docker-compose-traefik.yml?ref_type=heads" -O docker-compose-traefik.yml
+wget "https://gitlab.com/radiobrowser/radiobrowser-api-rust/-/raw/master/traefik-dyn-config.toml?ref_type=heads" -O traefik-dyn-config.toml
 # set email and domain, they are needed for automatic certificate generation and for the reverse proxy that is included in the package
 export SOURCE="my.domain.org"
 export EMAIL="mymail@mail.com"
@@ -91,7 +91,7 @@ docker stack deploy -c docker-compose-traefik.yml rb
 
 ### install from distribution package
 
-* download latest tar.gz package (<https://github.com/segler-alex/radiobrowser-api-rust/releases>)
+* download latest tar.gz package (<https://gitlab.com/radiobrowser/radiobrowser-api-rust/-/releases>)
 * untar
 * configure mysql/mariadb on your machine
 * create database and database user
@@ -103,7 +103,7 @@ docker stack deploy -c docker-compose-traefik.yml rb
 # download distribution
 mkdir -p radiobrowser
 cd radiobrowser
-wget https://github.com/segler-alex/radiobrowser-api-rust/releases/download/0.7.26/radiobrowser-dist.tar.gz
+wget https://gitlab.com/api/v4/projects/51058931/packages/generic/releases/0.7.26/radiobrowser-dist-0.7.26.tar.gz
 tar -zxf radiobrowser-dist.tar.gz
 
 # config database
@@ -118,13 +118,14 @@ sudo systemctl start radiobrowser
 
 ### debian/ubuntu package
 
-* download latest deb package (<https://github.com/segler-alex/radiobrowser-api-rust/releases>)
+* download latest deb package (<https://gitlab.com/radiobrowser/radiobrowser-api-rust/-/releases>)
 * install it
 * configure mysql/mariadb
 * create database and database user
 
 ```bash
-wget https://github.com/segler-alex/radiobrowser-api-rust/releases/download/0.7.26/radiobrowser-api-rust_0.7.26_amd64.deb
+# choose correct distribution version from page!
+wget https://gitlab.com/api/v4/projects/51058931/packages/generic/releases/0.7.26/radiobrowser-api-rust_0.7.26_ubuntu_22.04_amd64.deb
 sudo apt install default-mysql-server
 sudo dpkg -i radiobrowser-api-rust_0.7.26_amd64.deb
 cat /usr/share/radiobrowser/init.sql | mysql
@@ -146,7 +147,7 @@ sudo apt install default-mysql-server
 
 ```bash
 # clone repository
-git clone https://github.com/segler-alex/radiobrowser-api-rust ~/radio
+git clone https://gitlab.com/radiobrowser/radiobrowser-api-rust.git ~/radio
 
 # setup database, compile, install
 cd ~/radio
@@ -254,7 +255,7 @@ Follow this guide to get a free certificate
 
 ```bash
 # clone this project
-git clone https://github.com/segler-alex/radiobrowser-api-rust.git
+git clone https://gitlab.com/radiobrowser/radiobrowser-api-rust.git
 cd radiobrowser-api-rust
 # checkout stable
 git checkout stable
