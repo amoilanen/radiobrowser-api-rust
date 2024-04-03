@@ -1,4 +1,6 @@
-use crate::DbConnection;
+use uuid::Uuid;
+
+use crate::{config::get_station_list_to_delete, DbConnection};
 use std::error::Error;
 
 pub fn do_cleanup<C>(
@@ -25,6 +27,7 @@ where
     let stations_deletable_were_working =
         conn_new_style.get_deletable_were_working(broken_stations_timeout)?;
     if delete {
+        delete_stations_by_uuid(&conn_new_style)?;
         conn_new_style.delete_never_working(broken_stations_never_working_timeout)?;
         conn_new_style.delete_were_working(broken_stations_timeout)?;
         if max_station_history > 0 {
@@ -39,7 +42,33 @@ where
     conn_new_style.update_stations_clickcount()?;
     conn_new_style.remove_unused_ip_infos_from_stationclicks(click_valid_timeout)?;
     conn_new_style.calc_country_field()?;
+    
 
     info!("STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}", checks_hour, checks_day, stations_working, stations_broken, stations_todo, stations_deletable_never_worked, stations_deletable_were_working);
+    Ok(())
+}
+
+pub fn delete_stations_by_uuid<C>(conn: &C) -> Result<(), Box<dyn Error>>
+where
+    C: DbConnection,
+{
+    let uuid_list_to_delete: Vec<Uuid> = match get_station_list_to_delete() {
+        Some(mutex) => match mutex.lock() {
+            Ok(map) => map.clone(),
+            Err(err) => {
+                warn!(
+                    "Unable to get station deletion list from shared memory: {}",
+                    err
+                );
+                vec![]
+            }
+        },
+        None => vec![],
+    };
+    let uuid_str_list_to_delete: Vec<String> = uuid_list_to_delete
+        .into_iter()
+        .map(|item| item.to_string())
+        .collect();
+    conn.delete_stations(&uuid_str_list_to_delete)?;
     Ok(())
 }

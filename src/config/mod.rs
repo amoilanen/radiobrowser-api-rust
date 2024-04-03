@@ -91,6 +91,10 @@ pub fn get_cache_tags_replace() -> Option<&'static Mutex<HashMap<String, String>
     INSTANCE_TAG_REPLACE.get()
 }
 
+pub fn get_station_list_to_delete() -> Option<&'static Mutex<Vec<Uuid>>> {
+    INSTANCE_STREAM_DELETE.get()
+}
+
 pub fn convert_language_to_code<P: AsRef<str>>(language: P) -> Option<String> {
     // get global var
     match INSTANCE_LANGUAGE_TO_CODE.get() {

@@ -6,11 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.7.25] TBD
+## [0.7.26] 2024-04-03
+### Added
+* Delete stations by uuid from remote
+### Changed
+* deps upgraded
+
+## [0.7.25] 2024-01-21
 ### Added
 * Unused streaming servers are removed after this timespan (unused-streaming-server-timeout)
 * Delete older station history items, 0 deactivates deletion (max-station-history)
-### Fixed
+### Changed
 * deps upgraded
 
 ## [0.7.24] 2022-05-01
