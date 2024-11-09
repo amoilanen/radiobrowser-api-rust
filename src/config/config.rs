@@ -67,6 +67,7 @@ pub struct Config {
     pub check_servers_chunksize: u32,
     pub language_replace_filepath: String,
     pub language_to_code_filepath: String,
+    pub streams_to_update_filepath: String,
     pub streams_to_delete_filepath: String,
     pub tag_replace_filepath: String,
     pub enable_extract_favicon: bool,

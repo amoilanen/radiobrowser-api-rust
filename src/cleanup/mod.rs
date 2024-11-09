@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use crate::{config::get_station_list_to_delete, DbConnection};
+use crate::{config::{get_station_list_to_delete, get_station_list_to_update}, db::models::DbStationItemEditor, DbConnection};
 use std::error::Error;
 
 pub fn do_cleanup<C>(
@@ -26,6 +26,9 @@ where
         conn_new_style.get_deletable_never_working(broken_stations_never_working_timeout)?;
     let stations_deletable_were_working =
         conn_new_style.get_deletable_were_working(broken_stations_timeout)?;
+    
+    update_stations_by_uuid(&mut conn_new_style)?;
+
     if delete {
         delete_stations_by_uuid(&conn_new_style)?;
         conn_new_style.delete_never_working(broken_stations_never_working_timeout)?;
@@ -42,11 +45,37 @@ where
     conn_new_style.update_stations_clickcount()?;
     conn_new_style.remove_unused_ip_infos_from_stationclicks(click_valid_timeout)?;
     conn_new_style.calc_country_field()?;
-    
 
     info!("STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}", checks_hour, checks_day, stations_working, stations_broken, stations_todo, stations_deletable_never_worked, stations_deletable_were_working);
     Ok(())
 }
+
+pub fn update_stations_by_uuid<C>(conn: &mut C) -> Result<(), Box<dyn Error>>
+where
+    C: DbConnection,
+{
+    debug!("update_stations_by_uuid()");
+    let uuid_list_to_update: Vec<DbStationItemEditor> = match get_station_list_to_update() {
+        Some(mutex) => match mutex.lock() {
+            Ok(map) => map.clone(),
+            Err(err) => {
+                warn!(
+                    "Unable to get station udpate list from shared memory: {}",
+                    err
+                );
+                vec![]
+            }
+        },
+        None => vec![],
+    };
+
+    debug!("update_stations_by_uuid() Found stations: {}", uuid_list_to_update.len());
+    for station in uuid_list_to_update {
+        conn.update_station_editor(&station)?;
+    }
+    Ok(())
+}
+
 
 pub fn delete_stations_by_uuid<C>(conn: &C) -> Result<(), Box<dyn Error>>
 where

@@ -6,6 +6,8 @@ use std::error::Error;
 use std::fs::File;
 use std::io::Read;
 
+use crate::db::models::DbStationItemEditor;
+
 #[derive(Debug, Clone, Deserialize)]
 struct DataMappingItem {
     from: String,
@@ -15,6 +17,20 @@ struct DataMappingItem {
 #[derive(Debug, Clone, Deserialize)]
 struct DataListItem {
     uuid: Uuid,
+}
+
+pub fn read_list_station_json_file(file_path: &str) -> Result<Vec<DbStationItemEditor>, Box<dyn Error>> {
+    debug!("read_list_station_json_file()");
+    match Url::parse(file_path) {
+        Ok(url) => {
+            debug!("Remote url: {}", url);
+            read_list_station_json_file_reader(reqwest::blocking::get(url)?)
+        }
+        Err(_) => {
+            debug!("Local path: {}", file_path);
+            read_list_station_json_file_reader(File::open(file_path)?)
+        }
+    }
 }
 
 pub fn read_list_csv_file(file_path: &str) -> Result<Vec<Uuid>, Box<dyn Error>> {
@@ -45,10 +61,21 @@ pub fn read_map_csv_file(file_path: &str) -> Result<HashMap<String, String>, Box
     }
 }
 
+fn read_list_station_json_file_reader<R>(reader: R) -> Result<Vec<DbStationItemEditor>, Box<dyn Error>>
+where
+    R: Read,
+{
+    debug!("read_list_station_json_file_reader() loading..");
+    let items: Vec<DbStationItemEditor> = serde_json::from_reader(reader)?;
+    debug!("read_list_station_json_file_reader() loaded {} items", items.len());
+    Ok(items)
+}
+
 fn read_list_csv_file_reader<R>(reader: R) -> Result<Vec<Uuid>, Box<dyn Error>>
 where
     R: Read,
 {
+    debug!("read_list_csv_file_reader() loading.. ");
     let mut rdr = csv::ReaderBuilder::new()
         .has_headers(true)
         .delimiter(b';')
@@ -64,6 +91,7 @@ where
             error!("Duplicate key in file: {}", record.uuid);
         }
     }
+    debug!("read_list_csv_file_reader() loaded {} items", r.len());
     Ok(r)
 }
 

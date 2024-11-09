@@ -16,6 +16,8 @@ use crate::db::models::StationClickItem;
 use std::error::Error;
 use std::collections::HashMap;
 
+use super::models::DbStationItemEditor;
+
 pub trait DbConnection {
     fn get_station_count_broken(&self) -> Result<u64, Box<dyn Error>>;
     fn get_station_count_working(&self) -> Result<u64, Box<dyn Error>>;
@@ -93,6 +95,7 @@ pub trait DbConnection {
     
     fn get_stations_with_empty_icon(&mut self) -> Result<Vec<(String, String)>, mysql::Error>;
     fn get_stations_with_non_empty_icon(&mut self) -> Result<Vec<(String, String)>, mysql::Error>;
+    fn update_station_editor(&mut self, station: &DbStationItemEditor) -> Result<(), mysql::Error>;
     fn update_station_auto(&mut self, station: &DbStationItem, reason: &str) -> Result<(), mysql::Error>;
 
     fn update_stations_clickcount(&self) -> Result<(), mysql::Error>;

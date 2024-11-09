@@ -98,8 +98,10 @@ language-to-code-file = "/etc/radiobrowser/language-to-code.csv"
 ## File path to CSV for replacing tags (local path or http/https)
 #replace-tag-file = "https://radiobrowser.gitlab.io/radiobrowser-static-data/tag-replace.csv"
 replace-tag-file = "/etc/radiobrowser/tag-replace.csv"
-# Stream deletion list (by uuid)
+# Stream deletion list (by uuid) CSV format
 stream-deletion-list = "https://radiobrowser.gitlab.io/radiobrowser-static-data/delete-stream-by-uuid.csv"
+# Stream update list (by uuid) JSON format
+stream-update-list = "https://db.radio-browser.info/all.json"
 
 ## Caches
 ## ======

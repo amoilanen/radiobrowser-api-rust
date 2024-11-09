@@ -37,6 +37,8 @@ use mysql::Value;
 use std::error::Error;
 use uuid::Uuid;
 
+use super::models::DbStationItemEditor;
+
 #[derive(Clone)]
 pub struct MysqlConnection {
     pool: mysql::Pool,
@@ -339,6 +341,42 @@ impl DbConnection for MysqlConnection {
         let stations: Vec<(String, String)> =
             conn.exec_map(query, (), |(uuid, website)| (uuid, website))?;
         Ok(stations)
+    }
+
+    fn update_station_editor(&mut self, station: &DbStationItemEditor) -> Result<(), mysql::Error> {
+        trace!("update_station_editor({})", station.stationuuid);
+        let query = r#"UPDATE Station SET
+                Name=:name,
+                Homepage=:homepage,
+                Url=:url,
+                Favicon=:favicon,
+                Tags=:tags,
+                LanguageCodes=:languagecodes,
+                CountryCode=:countrycode,
+                CountrySubdivisionCode=:countrysubdivisioncode,
+                GeoLat=:geolat,
+                GeoLong=:geolong,
+            WHERE
+                StationUuid=:stationuuid"#;
+        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
+        transaction.exec_drop(
+            query,
+            params! {
+                "name" => &station.name,
+                "homepage" => &station.homepage,
+                "url" => &station.url,
+                "favicon" => &station.favicon,
+                "tags" => &station.tags,
+                "languagecodes" => &station.languagecodes,
+                "countrycode" => &station.countrycode,
+                "countrysubdivisioncode" => &station.iso_3166_2,
+                "geolat" => &station.geo_lat,
+                "geolong" => &station.geo_long,
+                "stationuuid" => &station.stationuuid,
+            }
+        )?;
+        transaction.commit()?;
+        Ok(())
     }
 
     fn update_station_auto(&mut self, station: &DbStationItem, reason: &str) -> Result<(), mysql::Error>

@@ -16,9 +16,12 @@ use std::fs;
 use std::time::Duration;
 use std::{collections::HashMap, sync::Mutex};
 
+use crate::db::models::DbStationItemEditor;
+
 static INSTANCE_CONFIG: OnceCell<Mutex<Config>> = OnceCell::new();
 static INSTANCE_LANGUAGE_TO_CODE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 static INSTANCE_STREAM_DELETE: OnceCell<Mutex<Vec<Uuid>>> = OnceCell::new();
+static INSTANCE_STREAM_UPDATE: OnceCell<Mutex<Vec<DbStationItemEditor>>> = OnceCell::new();
 static INSTANCE_LANGUAGE_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 static INSTANCE_TAG_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 
@@ -72,6 +75,16 @@ pub fn load_all_extra_configs(c: &Config) -> Result<(), Box<dyn Error>> {
             &c.streams_to_delete_filepath, err
         ),
     }
+    match data_mapping_item::read_list_station_json_file(&c.streams_to_update_filepath) {
+        Ok(data) => {
+            let m = INSTANCE_STREAM_UPDATE.get_or_init(|| Mutex::new(data.clone()));
+            *(m.lock()?) = data;
+        }
+        Err(err) => warn!(
+            "Unable to load file '{}': {}",
+            &c.streams_to_delete_filepath, err
+        ),
+    }
     Ok(())
 }
 
@@ -89,6 +102,10 @@ pub fn get_cache_language_replace() -> Option<&'static Mutex<HashMap<String, Str
 
 pub fn get_cache_tags_replace() -> Option<&'static Mutex<HashMap<String, String>>> {
     INSTANCE_TAG_REPLACE.get()
+}
+
+pub fn get_station_list_to_update() -> Option<&'static Mutex<Vec<DbStationItemEditor>>> {
+    INSTANCE_STREAM_UPDATE.get()
 }
 
 pub fn get_station_list_to_delete() -> Option<&'static Mutex<Vec<Uuid>>> {
@@ -313,6 +330,13 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
                 .value_name("LANGUAGE_TO_CODE_FILE")
                 .help("Path to csv file for language to code mapping")
                 .env("LANGUAGE_TO_CODE_FILE")
+                .num_args(1),
+        ).arg(
+            Arg::new("stream-update-list")
+                .long("stream-update-list")
+                .value_name("STREAMS_UPDATE")
+                .help("Path to csv file to update streams by uuid")
+                .env("STREAMS_UPDATE")
                 .num_args(1),
         ).arg(
             Arg::new("stream-deletion-list")
@@ -859,6 +883,12 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         "language-to-code-file",
         "language-to-code.csv".to_string(),
     )?;
+    let streams_to_update_filepath = get_option_string(
+        &matches,
+        &config,
+        "stream-update-list",
+        "update-stream-by-uuid.json".to_string(),
+    )?;
     let streams_to_delete_filepath = get_option_string(
         &matches,
         &config,
@@ -957,6 +987,7 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         language_replace_filepath,
         tag_replace_filepath,
         language_to_code_filepath,
+        streams_to_update_filepath,
         streams_to_delete_filepath,
         enable_extract_favicon,
         recheck_existing_favicon,

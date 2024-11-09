@@ -12,6 +12,7 @@ mod station_check_step_item_new;
 mod streaming_server;
 mod streaming_server_new;
 mod db_country;
+mod station_item_basic;
 
 pub use db_country::DBCountry;
 pub use station_click_item::StationClickItem;
@@ -27,3 +28,4 @@ pub use station_check_step_item::StationCheckStepItem;
 pub use station_check_step_item_new::StationCheckStepItemNew;
 pub use streaming_server::DbStreamingServer;
 pub use streaming_server_new::DbStreamingServerNew;
+pub use station_item_basic::DbStationItemEditor;
