@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.28] 2024-11-09
+### Added
+* ISO-3166-2 mapping file
+### Changed
+* mark config files as such in debian package
+* update file does not expect changeuuid anymore
+
 ## [0.7.27] 2024-11-09
 ### Added
 * Update stations bu uuid from remote
