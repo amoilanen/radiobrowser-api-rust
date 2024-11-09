@@ -1,4 +1,4 @@
-FROM ubuntu:mantic
+FROM ubuntu:noble
 ADD . /app
 WORKDIR /app
 ARG RUST_VERSION
@@ -8,7 +8,7 @@ RUN sh rustup-init -y --default-toolchain=${RUST_VERSION}
 ENV PATH="/root/.cargo/bin:$PATH"
 RUN cargo build --release
 
-FROM ubuntu:mantic
+FROM ubuntu:noble
 EXPOSE 8080
 RUN apt-get update && apt-get install -y libssl3 && apt-get clean autoclean && apt-get autoremove --yes && rm -rf /var/lib/{apt,dpkg,cache,log}/
 COPY --from=0 /app/target/release/radiobrowser-api-rust /usr/bin/
