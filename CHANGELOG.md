@@ -9,10 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.7.28] 2024-11-09
 ### Added
 * ISO-3166-2 mapping file
-* ISO-3166-2 visible in history api
+* ISO-3166-2 visible in history API
+* ISO-3166-2 in station add API
 ### Changed
 * mark config files as such in debian package
 * update file does not expect changeuuid anymore
+* update all history entries for a station if there is a station change from a file
 
 ## [0.7.27] 2024-11-09
 ### Added
