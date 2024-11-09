@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Update stations bu uuid from remote
 ### Changed
 * deps upgraded
+* use ubuntu 24.04 as base image
+* use new db.radio-browser.info for station updates
+* use new db.radio-browser.info for station deletes
 
 ## [0.7.26] 2024-04-03
 ### Added
