@@ -20,6 +20,7 @@ use crate::db::models::DbStationItemEditor;
 
 static INSTANCE_CONFIG: OnceCell<Mutex<Config>> = OnceCell::new();
 static INSTANCE_LANGUAGE_TO_CODE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
+static INSTANCE_ISO_3166_2: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 static INSTANCE_STREAM_DELETE: OnceCell<Mutex<Vec<Uuid>>> = OnceCell::new();
 static INSTANCE_STREAM_UPDATE: OnceCell<Mutex<Vec<DbStationItemEditor>>> = OnceCell::new();
 static INSTANCE_LANGUAGE_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
@@ -65,6 +66,16 @@ pub fn load_all_extra_configs(c: &Config) -> Result<(), Box<dyn Error>> {
             &c.language_to_code_filepath, err
         ),
     }
+    match data_mapping_item::read_map_csv_file(&c.iso_3166_2_filepath) {
+        Ok(data) => {
+            let m = INSTANCE_ISO_3166_2.get_or_init(|| Mutex::new(data.clone()));
+            *(m.lock()?) = data;
+        }
+        Err(err) => warn!(
+            "Unable to load file '{}': {}",
+            &c.iso_3166_2_filepath, err
+        ),
+    }
     match data_mapping_item::read_list_csv_file(&c.streams_to_delete_filepath) {
         Ok(data) => {
             let m = INSTANCE_STREAM_DELETE.get_or_init(|| Mutex::new(data.clone()));
@@ -82,7 +93,7 @@ pub fn load_all_extra_configs(c: &Config) -> Result<(), Box<dyn Error>> {
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
-            &c.streams_to_delete_filepath, err
+            &c.streams_to_update_filepath, err
         ),
     }
     Ok(())
@@ -102,6 +113,10 @@ pub fn get_cache_language_replace() -> Option<&'static Mutex<HashMap<String, Str
 
 pub fn get_cache_tags_replace() -> Option<&'static Mutex<HashMap<String, String>>> {
     INSTANCE_TAG_REPLACE.get()
+}
+
+pub fn get_cache_iso_3166_2() -> Option<&'static Mutex<HashMap<String, String>>> {
+    INSTANCE_ISO_3166_2.get()
 }
 
 pub fn get_station_list_to_update() -> Option<&'static Mutex<Vec<DbStationItemEditor>>> {
@@ -330,6 +345,13 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
                 .value_name("LANGUAGE_TO_CODE_FILE")
                 .help("Path to csv file for language to code mapping")
                 .env("LANGUAGE_TO_CODE_FILE")
+                .num_args(1),
+        ).arg(
+            Arg::new("iso-3166-2-list")
+                .long("iso-3166-2-list")
+                .value_name("ISO_3166_2_FILE")
+                .help("Path to csv file for country subdivision code mapping")
+                .env("ISO_3166_2_FILE")
                 .num_args(1),
         ).arg(
             Arg::new("stream-update-list")
@@ -883,6 +905,12 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         "language-to-code-file",
         "language-to-code.csv".to_string(),
     )?;
+    let iso_3166_2_filepath = get_option_string(
+        &matches,
+        &config,
+        "iso-3166-2-list",
+        "iso_3166_2.csv".to_string(),
+    )?;
     let streams_to_update_filepath = get_option_string(
         &matches,
         &config,
@@ -987,6 +1015,7 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         language_replace_filepath,
         tag_replace_filepath,
         language_to_code_filepath,
+        iso_3166_2_filepath,
         streams_to_update_filepath,
         streams_to_delete_filepath,
         enable_extract_favicon,

@@ -99,6 +99,7 @@ fn read_map_csv_file_reader<R>(reader: R) -> Result<HashMap<String, String>, Box
 where
     R: Read,
 {
+    debug!("read_map_csv_file_reader() loading..");
     let mut rdr = csv::ReaderBuilder::new()
         .has_headers(true)
         .delimiter(b';')
@@ -114,5 +115,6 @@ where
             error!("Duplicate key in file: {}", record.from);
         }
     }
+    debug!("read_map_csv_file_reader() loaded {} items", r.len());
     Ok(r)
 }

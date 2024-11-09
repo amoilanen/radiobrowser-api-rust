@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
-use crate::{config::{get_station_list_to_delete, get_station_list_to_update}, db::models::DbStationItemEditor, DbConnection};
-use std::error::Error;
+use crate::{config::{get_cache_iso_3166_2, get_station_list_to_delete, get_station_list_to_update}, db::models::DbStationItemEditor, DbConnection};
+use std::{collections::HashMap, error::Error};
 
 pub fn do_cleanup<C>(
     delete: bool,
@@ -45,6 +45,7 @@ where
     conn_new_style.update_stations_clickcount()?;
     conn_new_style.remove_unused_ip_infos_from_stationclicks(click_valid_timeout)?;
     conn_new_style.calc_country_field()?;
+    calc_country_subdivision_field(&mut conn_new_style)?;
 
     info!("STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}", checks_hour, checks_day, stations_working, stations_broken, stations_todo, stations_deletable_never_worked, stations_deletable_were_working);
     Ok(())
@@ -101,5 +102,26 @@ where
         .map(|item| item.to_string())
         .collect();
     conn.delete_stations(&uuid_str_list_to_delete)?;
+    Ok(())
+}
+
+pub fn calc_country_subdivision_field<C>(conn: &mut C) -> Result<(), Box<dyn Error>>
+where
+    C: DbConnection,
+{
+    let map: HashMap<String, String> = match get_cache_iso_3166_2() {
+        Some(mutex) => match mutex.lock() {
+            Ok(map) => map.clone(),
+            Err(err) => {
+                warn!(
+                    "Unable to get iso-3166-2 mapping list from shared memory: {}",
+                    err
+                );
+                HashMap::new()
+            }
+        },
+        None => HashMap::new(),
+    };
+    conn.calc_country_subdivision_field(&map)?;
     Ok(())
 }

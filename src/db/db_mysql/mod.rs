@@ -457,6 +457,31 @@ impl DbConnection for MysqlConnection {
         Ok(())
     }
 
+    fn calc_country_subdivision_field(&mut self, map: &HashMap<String, String>) -> Result<(), mysql::Error>
+    {
+        trace!("calc_country_subdivision_field() starting..");
+        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
+        transaction.query_drop("UPDATE Station SET CountrySubdivisionCode=UPPER(CountrySubdivisionCode)")?;
+        transaction.query_drop("UPDATE StationHistory SET CountrySubdivisionCode=UPPER(CountrySubdivisionCode)")?;
+        transaction.commit()?;
+
+        trace!("calc_country_subdivision_field() 1");
+        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
+        let list: Vec<Params> = map
+            .iter()
+            .map(|co| params! {"code" => co.0, "name" => co.1})
+            .collect();
+        trace!("calc_country_subdivision_field() 2");
+        let query_update = "UPDATE Station SET Subcountry=:name WHERE CountrySubdivisionCode=:code";
+        transaction.exec_batch(query_update, &list)?;
+        let query_update = "UPDATE StationHistory SET Subcountry=:name WHERE CountrySubdivisionCode=:code";
+        transaction.exec_batch(query_update, list)?;
+        trace!("calc_country_subdivision_field() 3");
+        transaction.commit()?;
+        trace!("calc_country_subdivision_field() finished");
+        Ok(())
+    }
+
     fn get_duplicated_stations(
         &self,
         column_key: &str,

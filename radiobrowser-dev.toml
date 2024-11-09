@@ -102,6 +102,9 @@ replace-tag-file = "./etc/tag-replace.csv"
 stream-deletion-list = "https://db.radio-browser.info/delete.csv"
 # Stream update list (by uuid) JSON format
 stream-update-list = "https://db.radio-browser.info/all.json"
+## File path to CSV for mapping country subdivision codes to country subdivision names
+#iso-3166-2-list = "https://db.radio-browser.info/iso_3166_2.csv"
+iso-3166-2-list = "./etc/iso_3166_2.csv"
 
 ## Caches
 ## ======

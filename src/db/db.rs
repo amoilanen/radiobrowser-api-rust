@@ -91,6 +91,7 @@ pub trait DbConnection {
     fn delete_change_by_uuid(&mut self, changeuuids: &[String]) -> Result<(), mysql::Error>;
     fn remove_unused_ip_infos_from_stationclicks(&mut self, seconds: u64) -> Result<(), mysql::Error>;
     fn calc_country_field(&mut self) -> Result<(), mysql::Error>;
+    fn calc_country_subdivision_field(&mut self, map: &HashMap<String, String>) -> Result<(), mysql::Error>;
     fn resethistory(&mut self) -> Result<(), mysql::Error>;
     
     fn get_stations_with_empty_icon(&mut self) -> Result<Vec<(String, String)>, mysql::Error>;
