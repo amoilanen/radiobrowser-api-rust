@@ -130,6 +130,9 @@ impl StationHistoryCurrent {
             xml.attr_esc("tags", &entry.tags)?;
             xml.attr_esc("country", &entry.country)?;
             xml.attr_esc("countrycode", &entry.countrycode)?;
+            if let Some(iso_3166_2) = &entry.iso_3166_2 {
+                xml.attr_esc("iso_3166_2", &iso_3166_2)?;
+            }
             xml.attr_esc("state", &entry.state)?;
             xml.attr_esc("language", &entry.language)?;
             let station_votes_str = format!("{}", entry.votes);
