@@ -355,7 +355,7 @@ impl DbConnection for MysqlConnection {
                 CountryCode=:countrycode,
                 CountrySubdivisionCode=:countrysubdivisioncode,
                 GeoLat=:geolat,
-                GeoLong=:geolong,
+                GeoLong=:geolong
             WHERE
                 StationUuid=:stationuuid"#;
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;

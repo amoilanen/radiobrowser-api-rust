@@ -69,10 +69,12 @@ where
         None => vec![],
     };
 
-    debug!("update_stations_by_uuid() Found stations: {}", uuid_list_to_update.len());
+    let len: usize = uuid_list_to_update.len();
+    debug!("update_stations_by_uuid() Found stations: {}", len);
     for station in uuid_list_to_update {
         conn.update_station_editor(&station)?;
     }
+    debug!("update_stations_by_uuid() update of {} done", len);
     Ok(())
 }
 
