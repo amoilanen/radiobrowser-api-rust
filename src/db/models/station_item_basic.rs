@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DbStationItemEditor {
-    pub changeuuid: String,
     pub stationuuid: String,
     pub name: String,
     pub url: String,
