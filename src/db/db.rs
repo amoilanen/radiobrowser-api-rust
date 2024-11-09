@@ -45,7 +45,7 @@ pub trait DbConnection {
     fn get_changes_for_stations(&self, station_uuids: Vec<String>) -> Result<Vec<StationHistoryItem>, Box<dyn Error>>;
 
     fn add_station_opt(&self, name: Option<String>, url: Option<String>, homepage: Option<String>, favicon: Option<String>,
-        countrycode: Option<String>, state: Option<String>, language: Option<String>, languagecodes: Option<String>, tags: Option<String>, geo_lat: Option<f64>, geo_long: Option<f64>) -> Result<String, Box<dyn Error>>;
+        countrycode: Option<String>, state: Option<String>, iso_3166_2: Option<String>, language: Option<String>, languagecodes: Option<String>, tags: Option<String>, geo_lat: Option<f64>, geo_long: Option<f64>) -> Result<String, Box<dyn Error>>;
 
     fn get_stations_broken(&self, offset: u32, limit: u32) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
     fn get_stations_topvote(&self, hidebroken: bool, offset: u32, limit: u32) -> Result<Vec<DbStationItem>, Box<dyn Error>>;

@@ -1423,6 +1423,7 @@ impl DbConnection for MysqlConnection {
         favicon: Option<String>,
         countrycode: Option<String>,
         state: Option<String>,
+        iso_3166_2: Option<String>,
         language: Option<String>,
         languagecodes: Option<String>,
         tags: Option<String>,
@@ -1438,8 +1439,8 @@ impl DbConnection for MysqlConnection {
                 .unwrap_or(""),
         );
 
-        let query = format!("INSERT INTO Station(Name,Url,Homepage,Favicon,Country,CountryCode,Subcountry,Language,LanguageCodes,Tags,ChangeUuid,StationUuid,GeoLat,GeoLong,UrlCache,Creation) 
-                        VALUES(:name, :url, :homepage, :favicon, :country, :countrycode, :state, :language, :languagecodes, :tags, :changeuuid, :stationuuid, :geo_lat, :geo_long, '', UTC_TIMESTAMP())");
+        let query = format!("INSERT INTO Station(Name,Url,Homepage,Favicon,Country,CountryCode,Subcountry,CountrySubdivisionCode,Language,LanguageCodes,Tags,ChangeUuid,StationUuid,GeoLat,GeoLong,UrlCache,Creation) 
+                        VALUES(:name, :url, :homepage, :favicon, :country, :countrycode, :state, :iso_3166_2, :language, :languagecodes, :tags, :changeuuid, :stationuuid, :geo_lat, :geo_long, '', UTC_TIMESTAMP())");
 
         let name = name.ok_or(DbError::AddStationError(String::from("name is empty")))?;
         let url = url.map(|x| fix_url(&x, false)).transpose()?;
@@ -1467,6 +1468,7 @@ impl DbConnection for MysqlConnection {
             "country" => country,
             "countrycode" => countrycode,
             "state" => state.unwrap_or_default(),
+            "iso_3166_2" => iso_3166_2,
             "language" => fix_multi_field(&language.unwrap_or_default()),
             "languagecodes" => fix_multi_field(&languagecodes.unwrap_or_default()),
             "tags" => fix_multi_field(&tags.unwrap_or_default()),

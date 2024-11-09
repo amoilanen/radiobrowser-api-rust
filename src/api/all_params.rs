@@ -33,6 +33,8 @@ pub struct AllParameters {
     pub param_countrycode: Option<String>,
     #[serde(rename = "st")]
     pub param_state: Option<String>,
+    #[serde(rename = "i3")]
+    pub param_iso_3166_2: Option<String>,
     #[serde(rename = "sx")]
     pub param_state_exact: bool,
     #[serde(rename = "lg")]
