@@ -345,6 +345,7 @@ impl DbConnection for MysqlConnection {
 
     fn update_station_editor(&mut self, station: &DbStationItemEditor) -> Result<(), mysql::Error> {
         trace!("update_station_editor({})", station.stationuuid);
+        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
         let query = r#"UPDATE Station SET
                 Name=:name,
                 Homepage=:homepage,
@@ -358,7 +359,35 @@ impl DbConnection for MysqlConnection {
                 GeoLong=:geolong
             WHERE
                 StationUuid=:stationuuid"#;
-        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
+        transaction.exec_drop(
+            query,
+            params! {
+                "name" => &station.name,
+                "homepage" => &station.homepage,
+                "url" => &station.url,
+                "favicon" => &station.favicon,
+                "tags" => &station.tags,
+                "languagecodes" => &station.languagecodes,
+                "countrycode" => &station.countrycode,
+                "countrysubdivisioncode" => &station.iso_3166_2,
+                "geolat" => &station.geo_lat,
+                "geolong" => &station.geo_long,
+                "stationuuid" => &station.stationuuid,
+            }
+        )?;
+        let query = r#"UPDATE StationHistory SET
+                Name=:name,
+                Homepage=:homepage,
+                Url=:url,
+                Favicon=:favicon,
+                Tags=:tags,
+                LanguageCodes=:languagecodes,
+                CountryCode=:countrycode,
+                CountrySubdivisionCode=:countrysubdivisioncode,
+                GeoLat=:geolat,
+                GeoLong=:geolong
+            WHERE
+                StationUuid=:stationuuid"#;
         transaction.exec_drop(
             query,
             params! {
