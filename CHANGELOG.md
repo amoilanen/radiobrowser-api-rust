@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.27] 2024-11-09
+### Added
+* Update stations bu uuid from remote
+### Changed
+* deps upgraded
+
 ## [0.7.26] 2024-04-03
 ### Added
 * Delete stations by uuid from remote

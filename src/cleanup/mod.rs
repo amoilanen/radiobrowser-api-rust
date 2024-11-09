@@ -60,7 +60,7 @@ where
             Ok(map) => map.clone(),
             Err(err) => {
                 warn!(
-                    "Unable to get station udpate list from shared memory: {}",
+                    "Unable to get station update list from shared memory: {}",
                     err
                 );
                 vec![]

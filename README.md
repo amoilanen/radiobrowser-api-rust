@@ -103,7 +103,7 @@ docker stack deploy -c docker-compose-traefik.yml rb
 # download distribution
 mkdir -p radiobrowser
 cd radiobrowser
-wget https://gitlab.com/api/v4/projects/51058931/packages/generic/releases/0.7.26/radiobrowser-dist-0.7.26.tar.gz
+wget https://gitlab.com/api/v4/projects/51058931/packages/generic/releases/0.7.27/radiobrowser-dist-0.7.27.tar.gz
 tar -zxf radiobrowser-dist.tar.gz
 
 # config database
@@ -125,9 +125,9 @@ sudo systemctl start radiobrowser
 
 ```bash
 # choose correct distribution version from page!
-wget https://gitlab.com/api/v4/projects/51058931/packages/generic/releases/0.7.26/radiobrowser-api-rust_0.7.26_ubuntu_22.04_amd64.deb
+wget https://gitlab.com/api/v4/projects/51058931/packages/generic/releases/0.7.27/radiobrowser-api-rust_0.7.27_ubuntu_22.04_amd64.deb
 sudo apt install default-mysql-server
-sudo dpkg -i radiobrowser-api-rust_0.7.26_amd64.deb
+sudo dpkg -i radiobrowser-api-rust_0.7.27_amd64.deb
 cat /usr/share/radiobrowser/init.sql | mysql
 ```
 
@@ -187,7 +187,7 @@ docker run \
     -p 3306:3306 \
     mariadb --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
 # start radiobrowser container
-docker pull segleralex/radiobrowser-api-rust:0.7.26
+docker pull segleralex/radiobrowser-api-rust:0.7.27
 docker run \
     --name radiobrowserapi \
     --detach \
@@ -196,7 +196,7 @@ docker run \
     -e DATABASE_URL=mysql://radiouser:password@dbserver/radio \
     -e HOST=0.0.0.0 \
     -p 8080:8080 \
-    segleralex/radiobrowser-api-rust:0.7.26 radiobrowser-api-rust -vvv
+    segleralex/radiobrowser-api-rust:0.7.27 radiobrowser-api-rust -vvv
 # show logs
 docker logs -f radiobrowserapi
 # access api with the following link
@@ -260,7 +260,7 @@ cd radiobrowser-api-rust
 # checkout stable
 git checkout stable
 # deploy, change email adress, for ssl with certbot
-ansible-playbook -e "email=test@example.com" -e "version=0.7.26" -e "ansible_python_interpreter=auto" -i "test.example.com,test2.example.com" ansible/playbook.yml
+ansible-playbook -e "email=test@example.com" -e "version=0.7.27" -e "ansible_python_interpreter=auto" -i "test.example.com,test2.example.com" ansible/playbook.yml
 ```
 
 ## Building
@@ -309,7 +309,7 @@ mysql -D radio -u radiouser -ppassword
 A print of the help page of the main executable. You can see parameters here. Many of them may also be set by environment variable (env: ..).
 ```
 $ radiobrowser-api-rust --help
-radiobrowser-api-rust 0.7.26
+radiobrowser-api-rust 0.7.27
 segler_alex@web.de
 HTTP Rest API for radiobrowser
 
