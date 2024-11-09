@@ -8,6 +8,7 @@ pub struct StationChangeItemNew {
     pub favicon: String,
     pub country: String,
     pub state: String,
+    pub iso_3166_2: Option<String>,
     pub countrycode: String,
     pub language: String,
     pub languagecodes: String,

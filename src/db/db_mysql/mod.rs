@@ -256,7 +256,7 @@ impl MysqlConnection {
             let mut insert_query = vec![];
             let mut insert_params: Vec<Value> = vec![];
             for change in list_insert {
-                insert_query.push("(?,?,?,?,?,?,?,?,?,?,?,?,?,'',UTC_TIMESTAMP())");
+                insert_query.push("(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',UTC_TIMESTAMP())");
                 insert_params.push(change.name.clone().into());
                 insert_params.push(change.url.clone().into());
                 insert_params.push(change.homepage.clone().into());
@@ -264,6 +264,7 @@ impl MysqlConnection {
                 insert_params.push(change.country.clone().into());
                 insert_params.push(change.countrycode.clone().into());
                 insert_params.push(change.state.clone().into());
+                insert_params.push(change.iso_3166_2.clone().into());
                 insert_params.push(fix_multi_field(&change.language).into());
                 insert_params.push(fix_multi_field(&change.tags).into());
                 insert_params.push(change.changeuuid.clone().into());
@@ -271,7 +272,7 @@ impl MysqlConnection {
                 insert_params.push(change.geo_lat.clone().into());
                 insert_params.push(change.geo_long.clone().into());
             }
-            let query = format!("INSERT INTO Station(Name,Url,Homepage,Favicon,Country,CountryCode,Subcountry,Language,Tags,ChangeUuid,StationUuid,GeoLat,GeoLong, UrlCache, Creation) 
+            let query = format!("INSERT INTO Station(Name,Url,Homepage,Favicon,Country,CountryCode,Subcountry,CountrySubdivisionCode,Language,Tags,ChangeUuid,StationUuid,GeoLat,GeoLong, UrlCache, Creation) 
                                     VALUES{}", insert_query.join(","));
             transaction.exec_drop(query, insert_params)?;
         }
@@ -286,6 +287,7 @@ impl MysqlConnection {
                 Country=:country,
                 CountryCode=:countrycode,
                 Subcountry=:subcountry,
+                CountrySubdivisionCode=:iso_3166_2,
                 Language=:language,
                 Tags=:tags,
                 ChangeUuid=:changeuuid,
@@ -301,6 +303,7 @@ impl MysqlConnection {
                 "country" => &change.country,
                 "countrycode" => &change.countrycode,
                 "subcountry" => &change.state,
+                "iso_3166_2" => &change.iso_3166_2,
                 "language" => fix_multi_field(&change.language),
                 "tags" => fix_multi_field(&change.tags),
                 "changeuuid" => &change.changeuuid,

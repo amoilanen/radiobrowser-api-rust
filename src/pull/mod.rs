@@ -389,6 +389,7 @@ impl From<StationHistoryCurrent> for StationChangeItemNew {
             country: item.country,
             state: item.state,
             countrycode: item.countrycode,
+            iso_3166_2: item.iso_3166_2,
             language: item.language,
             languagecodes: item.languagecodes.unwrap_or_default(),
             tags: item.tags,
