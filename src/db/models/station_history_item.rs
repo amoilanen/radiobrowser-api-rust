@@ -13,6 +13,7 @@ pub struct StationHistoryItem {
     pub favicon: String,
     pub tags: String,
     pub countrycode: String,
+    pub iso_3166_2: String,
     pub state: String,
     pub language: String,
     pub languagecodes: String,

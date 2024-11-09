@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.7.28] 2024-11-09
 ### Added
 * ISO-3166-2 mapping file
+* ISO-3166-2 visible in history api
 ### Changed
 * mark config files as such in debian package
 * update file does not expect changeuuid anymore
