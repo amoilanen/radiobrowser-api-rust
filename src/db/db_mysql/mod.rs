@@ -790,11 +790,13 @@ impl DbConnection for MysqlConnection {
         reverse: bool,
         offset: u32,
         limit: u32,
+        hidebroken: bool,
     ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
         let mut conn = self.pool.get_conn()?;
         let order = filter_order_streaming_server(order);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let query = format!("SELECT Id,Uuid,Url,StatusUrl,Status,Error FROM StreamingServers ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit);
+        let hidebroken_where = if hidebroken { "WHERE Error IS NULL" } else { "" };
+        let query = format!("SELECT Id,Uuid,Url,StatusUrl,Status,Error FROM StreamingServers {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, hidebroken = hidebroken_where);
         let list = conn.query_map(query, |(id, uuid, url, statusurl, status, error)| {
             DbStreamingServer::new(id, uuid, url, statusurl, status, error)
         })?;

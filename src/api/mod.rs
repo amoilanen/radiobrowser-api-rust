@@ -660,7 +660,7 @@ fn do_api_calls<A>(all_params: AllParameters,
             "checksteps" => Ok((true,StationCheckStep::get_response(connection_new.select_station_check_steps_by_stations(&all_params.param_uuids)?.drain(..).map(|x|x.into()).collect(), format)?)),
             "add" => Ok((false,StationAddResult::from(connection_new.add_station_opt(all_params.param_name, all_params.param_url, all_params.param_homepage, all_params.param_favicon, all_params.param_countrycode, all_params.param_state, all_params.param_iso_3166_2, all_params.param_language, all_params.param_language_codes, all_params.param_tags, all_params.param_geo_lat, all_params.param_geo_long)).get_response(format)?)),
             "config" => Ok((true,ApiConfig::get_response(config.into(),format)?)),
-            "streamingservers" => Ok((true,ApiStreamingServer::get_response(connection_new.get_streaming_servers(&all_params.param_order, all_params.param_reverse, all_params.param_offset, all_params.param_limit)?,format)?)),
+            "streamingservers" => Ok((true,ApiStreamingServer::get_response(connection_new.get_streaming_servers(&all_params.param_order, all_params.param_reverse, all_params.param_offset, all_params.param_limit, all_params.param_hidebroken)?,format)?)),
             _ => Ok((true,ApiResponse::NotFound)),
         }
     } else if items.len() == 4 {

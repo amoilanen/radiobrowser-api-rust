@@ -18,7 +18,7 @@ fern = { version = "0.7.0", features = ["colored"] }
 handlebars = "6.2.0"
 hostname = "0.4.0"
 humantime = "2.1.0"
-icecast-stats = { version = "0.1.2" }
+icecast-stats = { version = "0.2.1" }
 log = "0.4.22"
 memcache = "0.18.0"
 mysql = { version = "24.0.0", features = [] }
