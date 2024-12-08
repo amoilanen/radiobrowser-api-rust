@@ -32,6 +32,7 @@
             <li><a class="dropdown-item" href="#List_of_station_check_results">List of station check results</a></li>
             <li><a class="dropdown-item" href="#List_of_station_clicks">List of station clicks</a></li>
             <li><a class="dropdown-item" href="#List_of_station_check_steps">List of station check steps</a></li>
+            <li><a class="dropdown-item" href="#List_of_streaming_servers">List of streaming servers</a></li>
             <li>
               <div role="separator" class="dropdown-divider"></div>
             </li>
@@ -75,6 +76,7 @@
             <li><a class="dropdown-item" href="#Struct_station">Struct station</a></li>
             <li><a class="dropdown-item" href="#Struct_station_check">Struct station check</a></li>
             <li><a class="dropdown-item" href="#Struct_station_check_step">Struct station check step</a></li>
+            <li><a class="dropdown-item" href="#Struct_streaming_server">Struct streaming server</a></li>
           </ul>
         </li>
       </ul>
@@ -819,6 +821,153 @@ stationuuid,checkuuid,source,codec,bitrate,hls,ok,timestamp_iso8601,timestamp,ur
     urltype=&quot;STREAM&quot;
     error=&quot;BadError&quot;
     creation_iso8601=&quot;2021-04-13T20:11:19Z&quot;/&gt;
+            </pre>
+          </div>
+          <div class="h5 mt-3">Example CSV:</div>
+          <div class="well well-sm bg-light border border-secondary rounded">
+            <pre class="mt-4">
+stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso8601
+01234567-89ab-cdef-0123-456789abcdef,01234567-89ab-cdef-0123-456789abcdef,01234567-89ab-cdef-0123-456789abcdef,01234567-89ab-cdef-0123-456789abcdef,http://stream.example.com:8000/streamname,STREAM,BadError,2021-04-13T20:11:19Z
+            </pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="jumbotron mt-2 shadow p-3 mb-5" id="Struct_streaming_server">
+      <div class="container">
+        <h1 class="display-4">Struct StreamingServer</h1>
+        <p>
+          This struct is used in a tree structure to represent all codepaths that were necessary to check an address of
+          a single stream. Steps can cause multiple other steps
+          for example playlists.
+        </p>
+        <div class="syntax">
+          <div class="h5">Fields:</div>
+          <table class="table mt-2 table-striped">
+            <thead class="thead-dark">
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col" width="300">Possible value/Datatype</th>
+                <th scope="col">Description</th>
+                <th scope="col">Nullable</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr>
+                <td>uuid</td>
+                <td><a href="https://en.wikipedia.org/wiki/Universally_unique_identifier">UUID</a></td>
+                <td>An unique id for this StreamingServer</td>
+                <td>NO</td>
+              </tr>
+              <tr>
+                <td>url</td>
+                <td>string, URL (HTTP/HTTPS)</td>
+                <td>The url that this streaming server</td>
+                <td>NO</td>
+              </tr>
+              <tr>
+                <td>statusurl</td>
+                <td>string, URL (HTTP/HTTPS)</td>
+                <td>The url for fetching extended meta information from this streaming server</td>
+                <td>YES</td>
+              </tr>
+              <tr>
+                <td>error</td>
+                <td>string</td>
+                <td>If this field exists, the server either does not have extended information or the information was not parsable</td>
+                <td>YES</td>
+              </tr>
+              <tr>
+                <td>admin</td>
+                <td>string/email</td>
+                <td>Administrative contact of the streaming server</td>
+                <td>NO</td>
+              </tr>
+              <tr>
+                <td>location</td>
+                <td>string/address</td>
+                <td>Physical location of the streaming server</td>
+                <td>NO</td>
+              </tr>
+              <tr>
+                <td>software</td>
+                <td>string</td>
+                <td>Server software name and version</td>
+                <td>NO</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="h5">Example JSON:</div>
+          <div class="well well-sm bg-light border border-secondary rounded">
+            <pre class="mt-4">
+[
+  {
+    "uuid":"11234567-89ab-cdef-0123-456789abcdef",
+    "url":"https://my.url/",
+    "statusurl":"https://my.url/status.xsl",
+    "admin":"tester@example.com",
+    "location":"Mars, high street 3",
+    "software": "Icecast 2.4.4",
+    "streams": [
+      {
+        "name": "My cool stream",
+        "description": "This cool stream is really cool"
+        "listenurl": "https://my.url/stream"
+        "listener_peak": 10000,
+      },
+      {
+        "name": "My stream 2",
+        "description": "This stream is not as cool"
+        "listenurl": "https://my.url/stream2"
+        "listener_peak": 10,
+      }
+    ]
+  },
+  {
+    "uuid":"11234567-89ab-cdef-0123-456789abcdff",
+    "url":"http://my.url/",
+    "error":"ResultDecodeError"
+  }
+]
+                </pre>
+          </div>
+          <div class="h5 mt-3">Example XML:</div>
+      <div class="well well-sm bg-light border border-secondary rounded">
+        <pre class="mt-4 result">
+&lt;streamingservers&gt;
+  &lt;streamingserver&gt;
+    &lt;uuid/&gt;11234567-89ab-cdef-0123-456789abcdef&lt;/uuid&gt;
+    &lt;url&gt;https://my.url&lt;/url&gt;
+    &lt;statusurl&gt;https://my.url/status.xsl&lt;/statusurl&gt;
+    &lt;admin&gt;tester@example.com&lt;/admin&gt;
+    &lt;location&gt;Mars, high street 3&lt;/location&gt;
+    &lt;software&gt;Icecast 2.4.4&lt;/software&gt;
+
+    &lt;streams&gt;
+      &lt;stream&gt;
+        &lt;name&gt;My cool stream&lt;/name&gt;
+        &lt;description&gt;This cool stream is really cool&lt;/description&gt;
+        &lt;listenurl&gt;https://my.url/stream&lt;/listenurl&gt;
+        &lt;listener_peak&gt;10000&lt;/listener_peak&gt;
+      &lt;/stream&gt;
+      &lt;stream&gt;
+        &lt;name&gt;My stream 2&lt;/name&gt;
+        &lt;description&gt;This stream is not as cool&lt;/description&gt;
+        &lt;listenurl&gt;https://my.url/stream2&lt;/listenurl&gt;
+        &lt;listener_peak&gt;10&lt;/listener_peak&gt;
+      &lt;/stream&gt;
+    &lt;/streams&gt;
+  &lt;/streamingserver&gt;
+
+  &lt;streamingserver&gt;
+    &lt;uuid/&gt;11234567-89ab-cdef-0123-456789abcdff&lt;/uuid&gt;
+    &lt;url&gt;https://my.url&lt;/url&gt;
+    &lt;error&gt;&lt;/error&gt;
+  &lt;/streamingserver&gt;
+  ..
+&lt;/streamingservers&gt;
             </pre>
           </div>
           <div class="h5 mt-3">Example CSV:</div>
@@ -1831,6 +1980,54 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
         <li><a href="{{ API_SERVER }}/json/checksteps" target="_blank">{{ API_SERVER }}/json/checksteps</a></li>
         <li><a href="{{ API_SERVER }}/xml/checksteps?uuids=01234567-89ab-cdef-0123-456789abcdef" target="_blank">{{
             API_SERVER }}/xml/checksteps?uuids=01234567-89ab-cdef-0123-456789abcdef</a></li>
+      </ul>
+    </div>
+
+        <div class="jumbotron mt-2 shadow p-3 mb-5" id="List_of_streaming_servers">
+      <h1 class="display-4">List of streaming servers</h1>
+      <p class="lead">
+        A list of streaming servers that support more detailed information. (e.g.: IceCast)
+      </p>
+      <p class="lead">
+        Supported output formats: JSON, XML
+      </p>
+      <hr class="my-4">
+      <div class="h5">Syntax:</div>
+      <div class="syntax">
+        <ul class="list-unstyled ml-4">
+          <li>{{ API_SERVER }}/json/streamingservers</li>
+          <li>{{ API_SERVER }}/xml/streamingservers</li>
+        </ul>
+      </div>
+      <div class="h5">Parameter:</div>
+      <table class="table mt-2 table-striped">
+        <thead class="thead-dark">
+          <tr>
+            <th scope="row">Name</th>
+            <th scope="row">Example</th>
+            <th scope="row">Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>hidebroken</td>
+            <td>true</td>
+            <td>OPTIONAL, if TRUE, hide servers without added information</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="h5">Result JSON:</div>
+      Array of <a href="#Struct_streaming_server">Struct streaming server</a>
+
+      <div class="h5 mt-2">Result XML:</div>
+      Details at <a href="#Struct_streaming_server">Struct streaming server</a>
+
+      <div class="h5 mt-2">Example:</div>
+      <ul class="list-unstyled ml-4">
+        <li><a href="{{ API_SERVER }}/json/streamingservers" target="_blank">{{ API_SERVER }}/json/streamingservers</a></li>
+        <li><a href="{{ API_SERVER }}/xml/streamingservers?hidebroken=true" target="_blank">{{
+            API_SERVER }}/xml/streamingservers?hidebroken=true</a></li>
       </ul>
     </div>
 

@@ -548,5 +548,21 @@ r#"ALTER TABLE StationHistory DROP COLUMN CountrySubdivisionCode;"#);
 r#"ALTER TABLE StationHistory MODIFY COLUMN Language VARCHAR(100) NULL;"#,
 r#"ALTER TABLE StationHistory MODIFY COLUMN Language VARCHAR(50) NULL;"#);
 
+    migrations.add_migration("20241208_232700_Change_StreamingServers_Status",
+r#"ALTER TABLE StreamingServers DROP COLUMN Status;"#,
+r#"ALTER TABLE StreamingServers DROP COLUMN Status;"#);
+
+    migrations.add_migration("20241208_232701_Add_StreamingServers_Admin",
+r#"ALTER TABLE StreamingServers ADD COLUMN Admin VARCHAR(200) NULL;"#,
+r#"ALTER TABLE StreamingServers DROP COLUMN Admin;"#);
+
+    migrations.add_migration("20241208_232702_Add_StreamingServers_Location",
+r#"ALTER TABLE StreamingServers ADD COLUMN Location VARCHAR(500) NULL;"#,
+r#"ALTER TABLE StreamingServers DROP COLUMN Location;"#);
+
+    migrations.add_migration("20241208_232703_Add_StreamingServers_Software",
+r#"ALTER TABLE StreamingServers ADD COLUMN Software VARCHAR(200) NULL;"#,
+r#"ALTER TABLE StreamingServers DROP COLUMN Software;"#);
+
     Ok(migrations)
 }

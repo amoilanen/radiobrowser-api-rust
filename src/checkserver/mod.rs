@@ -11,8 +11,9 @@ fn single_check(server: &mut DbStreamingServer) -> Result<(), String> {
     let u = generate_icecast_stats_url(u);
     let result = get(u.clone()).or(Err(String::from("FetchError")))?;
     let t: IcecastStatsRoot = result.json().or(Err(String::from("ResultDecodeError")))?;
-    let j = serde_json::to_string(&t).or(Err(String::from("ResultToJsonError")))?;
-    server.status = Some(j);
+    server.admin = Some(t.icestats.admin().to_string());
+    server.location = Some(t.icestats.location().to_string());
+    server.software = Some(t.icestats.server_id().to_string());
     server.statusurl = Some(u.to_string());
     Ok(())
 }
@@ -36,7 +37,6 @@ where
             .into_par_iter()
             .map(|mut server| {
                 trace!("checking {}", server.url);
-                server.status = None;
                 server.statusurl = None;
                 match single_check(&mut server) {
                     Ok(_) => {

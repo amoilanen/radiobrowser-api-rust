@@ -6,19 +6,32 @@ pub struct DbStreamingServer {
     pub uuid: String,
     pub url: String,
     pub statusurl: Option<String>,
-    pub status: Option<String>,
     pub error: Option<String>,
+    pub admin: Option<String>,
+    pub location: Option<String>,
+    pub software: Option<String>,
 }
 
 impl DbStreamingServer {
-    pub fn new(id: u32, uuid: String, url: String, statusurl: Option<String>, status: Option<String>, error: Option<String>) -> Self {
+    pub fn new(
+        id: u32,
+        uuid: String,
+        url: String,
+        statusurl: Option<String>,
+        error: Option<String>,
+        admin: Option<String>,
+        location: Option<String>,
+        software: Option<String>,
+    ) -> Self {
         DbStreamingServer {
             id,
             uuid,
             url,
             statusurl,
-            status,
             error,
+            admin,
+            location,
+            software,
         }
     }
 }

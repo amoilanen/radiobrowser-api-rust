@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.29] 2024-12-08
+### Added
+* Added streamingstations to docs
+### Changed
+* Updated dependencies, especially icecast server lib to fix decode bug
+* Save separate fields for streaming stations in database instead of full result json
+
 ## [0.7.28] 2024-11-09
 ### Added
 * ISO-3166-2 mapping file

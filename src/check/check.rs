@@ -462,7 +462,7 @@ where
         conn.insert_streaming_servers(
             urls_full
                 .drain(..)
-                .map(|base_url| DbStreamingServerNew::new(base_url, None, None, None))
+                .map(|base_url| DbStreamingServerNew::new(base_url, None, None, None,None, None))
                 .collect(),
         )?;
     }

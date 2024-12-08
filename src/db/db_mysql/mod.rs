@@ -750,14 +750,14 @@ impl DbConnection for MysqlConnection {
         chunksize: u32,
     ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
         let query = format!(
-            "SELECT Id, Uuid, Url, StatusUrl, Status, Error FROM StreamingServers WHERE UpdatedAt IS NULL OR UpdatedAt < UTC_TIMESTAMP() - INTERVAL :hours HOUR LIMIT :chunksize"
+            "SELECT Id, Uuid, Url, StatusUrl, Error, Admin, Location, Software FROM StreamingServers WHERE UpdatedAt IS NULL OR UpdatedAt < UTC_TIMESTAMP() - INTERVAL :hours HOUR LIMIT :chunksize"
         );
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_map(
             query,
             params!(hours, chunksize),
-            |(id, uuid, url, statusurl, status, error)| {
-                DbStreamingServer::new(id, uuid, url, statusurl, status, error)
+            |(id, uuid, url, statusurl, error, admin, location, software)| {
+                DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
             },
         )?;
         Ok(results)
@@ -771,12 +771,12 @@ impl DbConnection for MysqlConnection {
             let mut conn = self.pool.get_conn()?;
             let search_query: Vec<&str> = (0..items.len()).map(|_item| "?").collect();
             let query = format!(
-                "SELECT Id,Uuid,Url,StatusUrl,Status,Error FROM StreamingServers WHERE Url IN ({})",
+                "SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Url IN ({})",
                 search_query.join(",")
             );
             let list =
-                conn.exec_map(query, items, |(id, uuid, url, statusurl, status, error)| {
-                    DbStreamingServer::new(id, uuid, url, statusurl, status, error)
+                conn.exec_map(query, items, |(id, uuid, url, statusurl, error, admin, location, software)| {
+                    DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
                 })?;
             Ok(list)
         } else {
@@ -796,9 +796,9 @@ impl DbConnection for MysqlConnection {
         let order = filter_order_streaming_server(order);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
         let hidebroken_where = if hidebroken { "WHERE Error IS NULL" } else { "" };
-        let query = format!("SELECT Id,Uuid,Url,StatusUrl,Status,Error FROM StreamingServers {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, hidebroken = hidebroken_where);
-        let list = conn.query_map(query, |(id, uuid, url, statusurl, status, error)| {
-            DbStreamingServer::new(id, uuid, url, statusurl, status, error)
+        let query = format!("SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, hidebroken = hidebroken_where);
+        let list = conn.query_map(query, |(id, uuid, url, statusurl, error, admin, location, software)| {
+            DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
         })?;
         Ok(list)
     }
@@ -816,10 +816,10 @@ impl DbConnection for MysqlConnection {
             let order = filter_order_streaming_server(order);
             let reverse_string = if reverse { "DESC" } else { "ASC" };
             let search_query: Vec<&str> = (0..uuids.len()).map(|_item| "?").collect();
-            let query = format!("SELECT Id,Uuid,Url,StatusUrl,Status,Error FROM StreamingServers WHERE Uuid IN ({search}) ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, search = search_query.join(","));
+            let query = format!("SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Uuid IN ({search}) ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, search = search_query.join(","));
             let list =
-                conn.exec_map(query, uuids, |(id, uuid, url, statusurl, status, error)| {
-                    DbStreamingServer::new(id, uuid, url, statusurl, status, error)
+                conn.exec_map(query, uuids, |(id, uuid, url, statusurl, error, admin, location, software)| {
+                    DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
                 })?;
             Ok(list)
         } else {
@@ -853,10 +853,10 @@ impl DbConnection for MysqlConnection {
             let reverse_string = if reverse { "DESC" } else { "ASC" };
             if urls.len() > 0 {
                 let search_query: Vec<&str> = (0..urls.len()).map(|_item| "?").collect();
-                let query = format!("SELECT Id,Uuid,Url,StatusUrl,Status,Error FROM StreamingServers WHERE Url IN ({search}) ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, search = search_query.join(","));
+                let query = format!("SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Url IN ({search}) ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, search = search_query.join(","));
                 let list =
-                    conn.exec_map(query, urls, |(id, uuid, url, statusurl, status, error)| {
-                        DbStreamingServer::new(id, uuid, url, statusurl, status, error)
+                    conn.exec_map(query, urls, |(id, uuid, url, statusurl, error, admin, location, software)| {
+                        DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
                     })?;
                 Ok(list)
             } else {
@@ -875,7 +875,7 @@ impl DbConnection for MysqlConnection {
         let mut existing =
             self.get_streaming_servers_by_url(items.iter().map(|item| item.url.clone()).collect())?;
         let existing_urls: Vec<_> = existing.drain(..).map(|item| item.url).collect();
-        let query = "INSERT INTO StreamingServers (Uuid, Url, StatusUrl, Status, CreatedAt, Error) VALUES (?,?,?,?,UTC_TIMESTAMP(),?)";
+        let query = "INSERT INTO StreamingServers (Uuid, Url, StatusUrl, CreatedAt, Error, Admin, Location, Software) VALUES (?,?,?,UTC_TIMESTAMP(),?,?,?,?)";
         conn.exec_batch(
             query,
             items
@@ -886,8 +886,10 @@ impl DbConnection for MysqlConnection {
                         Uuid::new_v4().as_hyphenated().to_string(),
                         &item.url,
                         &item.statusurl,
-                        &item.status,
                         &item.error,
+                        &item.admin,
+                        &item.location,
+                        &item.software,
                     )
                 }),
         )?;
@@ -899,15 +901,17 @@ impl DbConnection for MysqlConnection {
         items: Vec<DbStreamingServer>,
     ) -> Result<(), Box<dyn Error>> {
         let mut conn = self.pool.get_conn()?;
-        let query = "UPDATE StreamingServers SET Url=?,StatusUrl=?,Status=?,Error=?,UpdatedAt=UTC_TIMESTAMP() WHERE Id=?";
+        let query = "UPDATE StreamingServers SET Url=?,StatusUrl=?,Error=?,Admin=?,Location=?,Software=?,UpdatedAt=UTC_TIMESTAMP() WHERE Id=?";
         conn.exec_batch(
             query,
             items.iter().map(|item| {
                 (
                     &item.url,
                     &item.statusurl,
-                    &item.status,
                     &item.error,
+                    &item.admin,
+                    &item.location,
+                    &item.software,
                     item.id,
                 )
             }),

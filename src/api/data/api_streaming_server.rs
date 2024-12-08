@@ -8,8 +8,10 @@ pub struct ApiStreamingServer {
     pub uuid: String,
     pub url: String,
     pub statusurl: Option<String>,
-    pub status: Option<String>,
     pub error: Option<String>,
+    pub admin: Option<String>,
+    pub location: Option<String>,
+    pub server_software: Option<String>,
 }
 
 impl From<DbStreamingServer> for ApiStreamingServer {
@@ -18,8 +20,10 @@ impl From<DbStreamingServer> for ApiStreamingServer {
             uuid: item.uuid,
             url: item.url,
             statusurl: item.statusurl,
-            status: item.status,
             error: item.error,
+            admin: item.admin,
+            location: item.location,
+            server_software: item.software,
         }
     }
 }
@@ -43,11 +47,17 @@ impl ApiStreamingServer {
             if let Some(error) = server.error {
                 xml.elem_text("error", &error)?;
             }
-            if let Some(status) = server.status {
-                xml.begin_elem("status")?;
-                xml.cdata(&status)?;
-                xml.end_elem()?;
+
+            if let Some(admin) = server.admin {
+                xml.elem_text("admin", &admin)?;
             }
+            if let Some(location) = server.location {
+                xml.elem_text("location", &location)?;
+            }
+            if let Some(server_software) = server.server_software {
+                xml.elem_text("server_software", &server_software)?;
+            }
+
             xml.end_elem()?;
         }
         xml.end_elem()?;
