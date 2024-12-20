@@ -83,6 +83,7 @@ impl From<Row> for DbStationItem {
             geo_lat:                     row.take_opt("GeoLat").transpose().unwrap_or(None),
             geo_long:                    row.take_opt("GeoLong").transpose().unwrap_or(None),
             has_extended_info:           row.take_opt("ExtendedInfo").transpose().unwrap_or(None),
+            geo_distance:                row.take_opt("GeoDistance").transpose().unwrap_or(None),
         }
     }
 }

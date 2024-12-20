@@ -79,6 +79,8 @@ pub struct AllParameters {
     pub param_geo_lat: Option<f64>,
     #[serde(rename = "go")]
     pub param_geo_long: Option<f64>,
+    #[serde(rename = "gd")]
+    pub param_geo_distance: Option<f64>,
 }
 
 impl AllParameters {

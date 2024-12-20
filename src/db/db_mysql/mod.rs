@@ -1206,6 +1206,9 @@ impl DbConnection for MysqlConnection {
         has_geo_info: Option<bool>,
         has_extended_info: Option<bool>,
         is_https: Option<bool>,
+        geo_lat: Option<f64>,
+        geo_long: Option<f64>,
+        geo_distance: Option<f64>,
         order: &str,
         reverse: bool,
         hidebroken: bool,
@@ -1219,9 +1222,19 @@ impl DbConnection for MysqlConnection {
         } else {
             ""
         };
+        let mut columns = format!("{}", MysqlConnection::COLUMNS);
+        if let Some(geo_lat) = geo_lat {
+            if geo_lat >= -90.0 && geo_lat <= 90.0 {
+                if let Some(geo_long) = geo_long {
+                    if geo_long >= -180.0 && geo_long <= 180.0 {
+                        columns.push_str(&format!(",ST_Distance_Sphere(POINT(GeoLong,GeoLat),POINT({lng},{lat})) AS GeoDistance", lng = geo_long, lat = geo_lat));
+                    }
+                }
+            }
+        }
         let mut query = format!(
             "SELECT {columns} from Station WHERE",
-            columns = MysqlConnection::COLUMNS
+            columns = columns
         );
         query.push_str(" Bitrate >= :bitrate_min AND Bitrate <= :bitrate_max");
         match has_geo_info {
@@ -1295,6 +1308,9 @@ impl DbConnection for MysqlConnection {
         if codec.is_some() {
             query.push_str(" AND LOWER(Codec)=LOWER(:codec)");
         }
+        if geo_distance.is_some() && geo_lat.is_some() && geo_long.is_some() {
+            query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL AND GeoLong>=-180 AND GeoLong<=180 AND GeoLat>=-90 AND GeoLat<=90");
+        }
         let mut params: Vec<(String, Value)> = vec![
             (String::from("name"), Value::from(name.unwrap_or_default())),
             (
@@ -1332,10 +1348,16 @@ impl DbConnection for MysqlConnection {
             i += 1;
         }
         query.push_str(&format!(
-            " {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+            " {hidebroken}",
+            hidebroken = hidebroken_string,
+        ));
+        if let Some(geo_distance) = geo_distance {
+            query.push_str(&format!(" HAVING GeoDistance<={}", geo_distance));
+        }
+        query.push_str(&format!(
+            " ORDER BY {order} {reverse} LIMIT {offset},{limit}",
             order = order,
             reverse = reverse_string,
-            hidebroken = hidebroken_string,
             offset = offset,
             limit = limit
         ));
