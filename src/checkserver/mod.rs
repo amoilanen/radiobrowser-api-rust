@@ -38,10 +38,13 @@ where
             .map(|mut server| {
                 trace!("checking {}", server.url);
                 server.statusurl = None;
+                server.admin = None;
+                server.software = None;
+                server.location = None;
+                server.error = None;
                 match single_check(&mut server) {
                     Ok(_) => {
                         debug!("found icecast url at {}", server.url);
-                        server.error = None;
                     }
                     Err(err) => {
                         trace!("{}: {}", err, server.url);
