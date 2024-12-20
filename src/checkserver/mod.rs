@@ -41,6 +41,7 @@ where
                 match single_check(&mut server) {
                     Ok(_) => {
                         debug!("found icecast url at {}", server.url);
+                        server.error = None;
                     }
                     Err(err) => {
                         trace!("{}: {}", err, server.url);
