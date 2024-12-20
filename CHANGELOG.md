@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.31] 2024-12-20
+### Added
+* API: Advanced station search does support geo distance search
+* API: Resulting stations have a distance attribute in the advanced search, if geo_lat and geo_long were set in the request
+
 ## [0.7.30] 2024-12-20
 ### Fixed
 * Update streaming stations in database correctly

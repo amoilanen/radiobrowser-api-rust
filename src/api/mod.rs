@@ -517,6 +517,7 @@ fn handle_cached_connection<A>(
         param_url: ppp.get_string("url"),
         param_geo_lat: ppp.get_double("geo_lat", None),
         param_geo_long: ppp.get_double("geo_long", None),
+        param_geo_distance: ppp.get_double("geo_distance", None),
     };
 
     let key = allparams.to_string()?;
@@ -693,7 +694,9 @@ fn do_api_calls<A>(all_params: AllParameters,
                     "byuuid" => Ok((true,Station::get_response(connection_new.get_stations_by_uuid(all_params.param_uuids)?.drain(..).map(|x| x.into()).collect(), format)?)),
                     "search" => Ok((true,Station::get_response(connection_new.get_stations_advanced(all_params.param_name, all_params.param_name_exact, all_params.param_country,
                         all_params.param_country_exact, all_params.param_countrycode, all_params.param_state, all_params.param_state_exact, all_params.param_language, all_params.param_language_exact, all_params.param_tag,
-                        all_params.param_tag_exact, all_params.param_tag_list, all_params.param_codec, all_params.param_bitrate_min, all_params.param_bitrate_max, all_params.param_has_geo_info, all_params.param_has_extended_info, all_params.param_is_https, &all_params.param_order,all_params.param_reverse,
+                        all_params.param_tag_exact, all_params.param_tag_list, all_params.param_codec, all_params.param_bitrate_min, all_params.param_bitrate_max, all_params.param_has_geo_info, all_params.param_has_extended_info, all_params.param_is_https,
+                        all_params.param_geo_lat, all_params.param_geo_long, all_params.param_geo_distance,
+                        &all_params.param_order,all_params.param_reverse,
                         all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
                     _ => Ok((true,ApiResponse::NotFound)),
                 }

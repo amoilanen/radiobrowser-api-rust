@@ -318,6 +318,11 @@
                 <td>Longitude on earth where the stream is located.</td>
               </tr>
               <tr>
+                <td>geo_distance</td>
+                <td>number, double</td>
+                <td>Distance of the station in meters. ONLY set if geo_lat AND geo_long are set on the station AND on the request.</td>
+              </tr>
+              <tr>
                 <td>has_extended_info</td>
                 <td>bool, optional</td>
                 <td>Is true, if the stream owner does provide extended information as HTTP headers which override the information in the database.</td>
@@ -362,6 +367,7 @@
     "ssl_error": 0,
     "geo_lat": 1.1,
     "geo_long": -2.2,
+    "geo_distance": 1234.56789,
     "has_extended_info": false
   }
                 </pre>
@@ -403,6 +409,7 @@
     ssl_error=&quot;0&quot;
     geo_lat=&quot;1.1&quot;
     geo_long=&quot;-2.2&quot;
+    geo_distance=&quot;1234.56789&quot;
     has_extended_info=&quot;false&quot;/&gt;
 
             </pre>
@@ -2185,6 +2192,24 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
             <td>both</td>
             <td>not set, true, false</td>
             <td>OPTIONAL, not set=display all, true=show only stations which have https url, false=show only stations that do stream unencrypted with http</td>
+          </tr>
+          <tr>
+            <td>geo_lat</td>
+            <td></td>
+            <td>NUMBER, FLOAT, -90.0<=x<=90.0</td>
+            <td>OPTIONAL</td>
+          </tr>
+          <tr>
+            <td>geo_long</td>
+            <td></td>
+            <td>NUMBER, FLOAT, -180.0<=x<=180.0</td>
+            <td>OPTIONAL</td>
+          </tr>
+          <tr>
+            <td>geo_distance</td>
+            <td></td>
+            <td>NUMBER, FLOAT, meters >=0</td>
+            <td>OPTIONAL, does select only stations with distance from (geo_lat,geo_long) that is smaller than geo_distance in meters</td>
           </tr>
           <tr>
             <td>order</td>
