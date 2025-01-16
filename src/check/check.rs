@@ -64,32 +64,8 @@ fn flatten_check_result(
                     };
                     list.push(new_item);
                 }
-                UrlType::Redirect(item) => {
-                    let stepuuid = Uuid::new_v4().as_hyphenated().to_string();
-                    let new_item = StationCheckStepItemNew {
-                        stepuuid: stepuuid.clone(),
-                        parent_stepuuid: parent,
-                        checkuuid: checkuuid.clone(),
-                        stationuuid: stationuuid.clone(),
-                        url,
-                        urltype: Some("REDIRECT".to_string()),
-                        error: None,
-                    };
-                    list.push(new_item);
-                    let (ret_list, ret_found) = flatten_check_result(
-                        stationuuid,
-                        checkuuid,
-                        *item,
-                        Some(stepuuid),
-                        source,
-                        timing_ms,
-                    );
-                    list.extend(ret_list);
-                    if ret_found.is_some() {
-                        found_working = ret_found;
-                    }
-                }
-                UrlType::PlayList(playlist) => {
+                /*
+                UrlType::Playlist(playlist) => {
                     let stepuuid = Uuid::new_v4().as_hyphenated().to_string();
                     let new_item = StationCheckStepItemNew {
                         stepuuid: stepuuid.clone(),
@@ -116,6 +92,8 @@ fn flatten_check_result(
                         }
                     }
                 }
+                */,
+                _ => {}
             };
         }
         Err(err) => {
@@ -141,11 +119,15 @@ fn dbcheck_internal(
     max_depth: u8,
     retries: u8,
 ) -> StationOldNew {
+    use futures::executor::block_on;
+
     let checkuuid = Uuid::new_v4().as_hyphenated().to_string();
     let now = Instant::now();
     trace!("Check started: {} - {}", diff.new.stationuuid, diff.new.name);
-    let checks: StreamCheckResult =
-        av_stream_info_rust::check_tree(&diff.new.url, timeout as u32, max_depth, retries, true);
+    let checks: StreamCheckResult = block_on(
+        av_stream_info_rust::check_tree(&diff.new.url, timeout as u32, max_depth, retries)
+    );
+        
     let timing_ms = now.elapsed().as_millis();
     let (steps, check) = flatten_check_result(
         diff.new.stationuuid.clone(),
