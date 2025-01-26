@@ -226,6 +226,11 @@ where
         None => HashMap::new(),
     };
 
+    let mut code_to_language_cache: HashMap<String, String> = HashMap::new();
+    for (key,value) in language_to_code_cache.iter() {
+        code_to_language_cache.entry(value.clone()).or_insert(key.clone());
+    }
+
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(concurrency)
         .build()?;
@@ -338,8 +343,23 @@ where
                     .map(|item| item.trim())
                     .filter(|item| !item.is_empty())
                     .collect();
+                
+                for code in diff.station.old.languagecodes.split(",") {
+                    trace!("try to map language code {}", code);
+                    let code = code.to_lowercase();
+                    let language = code_to_language_cache.get(&code);
+                    match language {
+                        Some(language) => {
+                            trace!("mapping code to language {} -> {}", code, language);
+                            lang_trimmed.push(&language);
+                        }
+                        None => {}
+                    };
+                }
+
                 lang_trimmed.sort();
                 lang_trimmed.dedup();
+
                 diff.station.new.set_language(lang_trimmed.join(","));
                 diff
             })
@@ -397,11 +417,9 @@ where
                     .into_iter()
                     .map(|item| item.to_lowercase())
                     .collect();
-                for new_lang in lang_trimmed.drain(..) {
-                    if !codes_trimmed.contains(&new_lang) {
-                        codes_trimmed.push(new_lang);
-                    }
-                }
+                codes_trimmed.extend(lang_trimmed);
+                codes_trimmed.sort();
+                codes_trimmed.dedup();
                 diff.station.new.set_languagecodes(codes_trimmed.join(","));
                 diff
             })
