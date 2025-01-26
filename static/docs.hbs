@@ -2772,9 +2772,15 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
             <td>The iso code of the part of the country where the station is located</td>
           </tr>
           <tr>
-            <td>language</td>
-            <td>English</td>
-            <td>The main language used in spoken text parts of the radio station</td>
+            <td>language (DEPRECATED)</td>
+            <td>English,German</td>
+            <td>Languages used in the stream in the order of importantance, starting with the most important.</td>
+          </tr>
+          <tr>
+            <td>languagecodes</td>
+            <td>en,de</td>
+            <td>Languages codes used in the stream in the order of importantance, starting with the most important.<a 
+                    href="https://en.wikipedia.org/wiki/List_of_ISO_639-1_codes">ISO 639-2/B</a></td>
           </tr>
           <tr>
             <td>tags</td>
