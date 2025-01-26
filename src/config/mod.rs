@@ -58,8 +58,12 @@ pub fn load_all_extra_configs(c: &Config) -> Result<(), Box<dyn Error>> {
     }
     match data_mapping_item::read_map_csv_file(&c.language_to_code_filepath) {
         Ok(data) => {
-            let m = INSTANCE_LANGUAGE_TO_CODE.get_or_init(|| Mutex::new(data.clone()));
-            *(m.lock()?) = data;
+            let data_lower: HashMap<String, String> = data
+                .into_iter()
+                .map(|(key,value)| (key.to_lowercase(), value.to_lowercase()))
+                .collect();
+            let m = INSTANCE_LANGUAGE_TO_CODE.get_or_init(|| Mutex::new(data_lower.clone()));
+            *(m.lock()?) = data_lower;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
