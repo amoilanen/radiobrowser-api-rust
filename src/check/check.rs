@@ -368,7 +368,7 @@ where
             .map(|mut diff| {
                 let language = diff.station.new.language.clone();
                 // convert each language to code
-                let mut lang_trimmed: Vec<&str> = language
+                let lang_trimmed: Vec<&str> = language
                     .split(",")
                     .by_ref()
                     .map(|item| item.trim())
@@ -379,15 +379,23 @@ where
                     })
                     .map(|item| item.as_ref())
                     .collect();
+                let mut lang_trimmed: Vec<String> = lang_trimmed
+                    .into_iter()
+                    .map(|x| x.to_lowercase())
+                    .collect();
                 lang_trimmed.sort();
                 lang_trimmed.dedup();
-                let codes = diff.station.new.languagecodes.clone();
+                let codes = diff.station.new.languagecodes.to_lowercase().clone();
                 // cleanup current codes
-                let mut codes_trimmed: Vec<&str> = codes
+                let codes_trimmed: Vec<&str> = codes
                     .split(",")
                     .by_ref()
                     .map(|item| item.trim())
                     .filter(|item| !item.is_empty())
+                    .collect();
+                let mut codes_trimmed: Vec<String> = codes_trimmed
+                    .into_iter()
+                    .map(|item| item.to_lowercase())
                     .collect();
                 for new_lang in lang_trimmed.drain(..) {
                     if !codes_trimmed.contains(&new_lang) {
