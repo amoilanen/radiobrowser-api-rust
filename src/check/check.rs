@@ -119,14 +119,10 @@ fn dbcheck_internal(
     max_depth: u8,
     retries: u8,
 ) -> StationOldNew {
-    use futures::executor::block_on;
-
     let checkuuid = Uuid::new_v4().as_hyphenated().to_string();
     let now = Instant::now();
     trace!("Check started: {} - {}", diff.new.stationuuid, diff.new.name);
-    let checks: StreamCheckResult = block_on(
-        av_stream_info_rust::check_tree(&diff.new.url, timeout as u32, max_depth, retries)
-    );
+    let checks: StreamCheckResult = av_stream_info_rust::check_tree(&diff.new.url, timeout as u32, max_depth, retries);
         
     let timing_ms = now.elapsed().as_millis();
     let (steps, check) = flatten_check_result(
