@@ -1,7 +1,6 @@
 //use super::generic_cache::GenericCache;
-use redis;
 use redis::Commands;
-use std::error::Error;
+use redis::{self, RedisError};
 
 #[derive(Debug, Clone)]
 pub struct RedisCache {
@@ -13,7 +12,7 @@ impl RedisCache {
     pub fn new(cache_url: String, ttl: u16) -> Self {
         RedisCache { cache_url, ttl }
     }
-    fn get_internal(&self, key: &str) -> Result<Option<String>, Box<dyn Error>> {
+    fn get_internal(&self, key: &str) -> Result<Option<String>, RedisError> {
         let client = redis::Client::open(self.cache_url.clone())?;
         let mut con = client.get_connection()?;
         let result = con.get(key);
@@ -22,7 +21,7 @@ impl RedisCache {
             Err(_) => Ok(None),
         }
     }
-    fn set_internal(&mut self, key: &str, value: &str, expire: u16) -> Result<(), Box<dyn Error>> {
+    fn set_internal(&mut self, key: &str, value: &str, expire: u16) -> Result<(), RedisError> {
         let client = redis::Client::open(self.cache_url.clone())?;
         let mut con = client.get_connection()?;
         con.set_ex(key, value, expire as u64)?;
