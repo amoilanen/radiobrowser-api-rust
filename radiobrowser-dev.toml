@@ -145,9 +145,7 @@ chunk-size-checks = 10000
 # max-duplicates = 0
 ## Mirror from server
 [pullservers]
-[pullservers.alpha]
-host = "http://nl1.api.radio-browser.info"
+#[pullservers.alpha]
+#host = "http://nl1.api.radio-browser.info"
 #[pullservers.beta]
-#host = "http://de1.api.radio-browser.info"
-#[pullservers.gamma]
-#host = "http://at1.api.radio-browser.info"
+#host = "http://de2.api.radio-browser.info"
