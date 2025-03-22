@@ -1,4 +1,47 @@
 {
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "description": "",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "__elements": {},
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.5.2"
+    },
+    {
+      "type": "panel",
+      "id": "heatmap",
+      "name": "Heatmap",
+      "version": ""
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "text",
+      "name": "Text",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    }
+  ],
   "annotations": {
     "list": [
       {
@@ -19,14 +62,10 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
-  "id": 1,
+  "id": null,
   "links": [],
   "panels": [
     {
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
       "gridPos": {
         "h": 2,
         "w": 24,
@@ -44,7 +83,6 @@
         "mode": "html"
       },
       "pluginVersion": "11.5.2",
-      "title": "",
       "transparent": true,
       "type": "text"
     },
@@ -64,7 +102,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "VaXN5urGz"
+        "uid": "${DS_PROMETHEUS}"
       },
       "fieldConfig": {
         "defaults": {
@@ -150,7 +188,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
           "expr": "sum(radio_browser_stations_working{instance=~\"$Servers\"}) by (instance)",
@@ -165,7 +203,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "VaXN5urGz"
+        "uid": "${DS_PROMETHEUS}"
       },
       "fieldConfig": {
         "defaults": {
@@ -251,7 +289,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
           "expr": "radio_browser_tags_count{instance=~\"$Servers\"}",
@@ -266,7 +304,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "VaXN5urGz"
+        "uid": "${DS_PROMETHEUS}"
       },
       "fieldConfig": {
         "defaults": {
@@ -352,7 +390,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
           "expr": "radio_browser_language_count{instance=~\"$Servers\"}",
@@ -367,7 +405,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "VaXN5urGz"
+        "uid": "${DS_PROMETHEUS}"
       },
       "fieldConfig": {
         "defaults": {
@@ -453,7 +491,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
           "expr": "radio_browser_country_count{instance=~\"$Servers\"}",
@@ -478,7 +516,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "fieldConfig": {
             "defaults": {
@@ -501,7 +539,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "VaXN5urGz"
+                "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
               "expr": "sum (rate(radio_browser_api_calls{instance=~\"$Servers\"}[10m])*3600) by (instance)",
@@ -516,7 +554,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "fieldConfig": {
             "defaults": {
@@ -539,7 +577,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "VaXN5urGz"
+                "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
               "expr": "rate(radio_browser_station_clicks{instance=~\"$Servers\"}[5m]) * 3600",
@@ -554,7 +592,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "fieldConfig": {
             "defaults": {
@@ -577,7 +615,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "VaXN5urGz"
+                "uid": "${DS_PROMETHEUS}"
               },
               "expr": "sum(increase(radio_browser_api_calls[5m])) by (method)",
               "legendFormat": "{{method}}",
@@ -604,7 +642,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "fieldConfig": {
             "defaults": {
@@ -673,7 +711,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "VaXN5urGz"
+                "uid": "${DS_PROMETHEUS}"
               },
               "expr": "(sum(rate(radio_browser_timer_bucket[5m])) by (le))*3600",
               "format": "heatmap",
@@ -689,7 +727,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "fieldConfig": {
             "defaults": {
@@ -712,7 +750,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "VaXN5urGz"
+                "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
               "expr": "(sum(rate(radio_browser_timer_sum{instance=~\"$Servers\"}[5m])) by (instance))/(sum(rate(radio_browser_timer_count{instance=~\"$Servers\"}[5m])) by (instance))",
@@ -727,7 +765,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "fieldConfig": {
             "defaults": {
@@ -750,7 +788,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "VaXN5urGz"
+                "uid": "${DS_PROMETHEUS}"
               },
               "expr": "sum(rate(radio_browser_api_calls[5m])*3600) by (status_code)",
               "legendFormat": "{{status_code}}",
@@ -780,7 +818,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "VaXN5urGz"
+        "uid": "${DS_PROMETHEUS}"
       },
       "fieldConfig": {
         "defaults": {
@@ -865,7 +903,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
           "expr": "rate(radio_browser_cache_hits{instance=~\"$Servers\"}[5m])/(rate(radio_browser_cache_hits{instance=~\"$Servers\"}[5m])+rate(radio_browser_cache_misses{instance=~\"$Servers\"}[5m]))",
@@ -880,7 +918,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "VaXN5urGz"
+        "uid": "${DS_PROMETHEUS}"
       },
       "fieldConfig": {
         "defaults": {
@@ -965,7 +1003,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "VaXN5urGz"
+            "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
           "expr": "rate(radio_browser_cache_hits{instance=~\"$Servers\"}[5m])*3600",
@@ -978,19 +1016,13 @@
       "type": "timeseries"
     }
   ],
-  "preload": false,
   "refresh": "10s",
   "schemaVersion": 40,
   "tags": [],
   "templating": {
     "list": [
       {
-        "current": {
-          "text": "All",
-          "value": [
-            "$__all"
-          ]
-        },
+        "current": {},
         "definition": "label_values(radio_browser_stations_working,instance)",
         "includeAll": true,
         "multi": true,
