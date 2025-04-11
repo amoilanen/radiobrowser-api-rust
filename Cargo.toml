@@ -44,8 +44,8 @@ website-icon-extract = "0.5.5"
 xml_writer = "0.4.0"
 
 [package.metadata.deb]
-maintainer = "sailor <segler@programmierecke.net>"
-copyright = "2018, sailor <segler@programmierecke.net>"
+maintainer = "sailor <segler_alex@web.de>"
+copyright = "2018, sailor <segler_alex@web.de>"
 depends = "$auto, systemd"
 extended-description = """\
 Radio-Browser Server with REST API

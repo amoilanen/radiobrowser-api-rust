@@ -231,7 +231,7 @@ Apache config file example
 <VirtualHost *:80>
     ServerName my.servername.com
 
-    ServerAdmin webmaster@programmierecke.net
+    ServerAdmin webmaster@example.com
     DocumentRoot /var/www/radio
 
     ErrorLog ${APACHE_LOG_DIR}/error.radio.log
