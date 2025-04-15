@@ -199,7 +199,7 @@ impl RequestParameters {
             if let Ok(parsed) = parsed {
                 return parsed;
             }else{
-                error!("could not parse '{}'", v);
+                error!("could not parse type u32 '{}'", v);
             }
         }
         default
@@ -212,7 +212,7 @@ impl RequestParameters {
             if let Ok(parsed) = parsed {
                 return Some(parsed);
             }else{
-                error!("could not parse '{}'", v);
+                error!("could not parse type f64 '{}'", v);
             }
         }
         default
