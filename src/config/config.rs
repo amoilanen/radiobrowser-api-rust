@@ -30,6 +30,9 @@ pub struct Config {
     pub clicks_timeout: Duration,
     pub max_station_history: u64,
     pub unused_streaming_server_timeout: Duration,
+    pub backup_dir: String,
+    pub backup_max_age: Duration,
+    pub backup_keep_count: usize,
     pub concurrency: usize,
     pub connection_string: String,
     pub delete: bool,
@@ -87,4 +90,5 @@ pub enum ConfigSubCommand {
     Migrate,
     ResetHistory,
     CleanHistory,
+    ManualBackup(String), // String contains the output directory path
 }

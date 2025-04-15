@@ -311,6 +311,17 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
             .subcommand(Command::new("resethistory").about("Reset the station history"))
             .subcommand(Command::new("cleanhistory").about("Remove duplicated steps in the station history"))
             .subcommand(Command::new("migrate").about("Do a database migration if necessary"))
+            .subcommand(Command::new("backup")
+                .about("Create a manual backup of all stations")
+                .arg(
+                    Arg::new("dir")
+                        .short('d')
+                        .long("dir")
+                        .value_name("DIRECTORY")
+                        .help("Directory to store the backup file")
+                        .num_args(1)
+                )
+            )
         )
         .arg(
             Arg::new("config-file")
@@ -761,6 +772,30 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
                 .help("chunk size for server check")
                 .env("ENABLE_SERVER_CHECK_CHUNKSIZE")
                 .num_args(1),
+        )
+        .arg(
+            Arg::new("backup-dir")
+                .long("backup-dir")
+                .value_name("BACKUP_DIR")
+                .help("Directory for backups")
+                .env("BACKUP_DIR")
+                .num_args(1),
+        )
+        .arg(
+            Arg::new("backup-max-age")
+                .long("backup-max-age")
+                .value_name("BACKUP_MAX_AGE")
+                .help("Max age of the youngest backup before creating a new one")
+                .env("BACKUP_MAX_AGE")
+                .num_args(1),
+        )
+        .arg(
+            Arg::new("backup-keep-count")
+                .long("backup-keep-count")
+                .value_name("BACKUP_KEEP_COUNT")
+                .help("Max count of backups before deleting oldest ones")
+                .env("BACKUP_KEEP_COUNT")
+                .num_args(1),
         ).get_matches();
 
     let config_file_path: String = matches
@@ -965,10 +1000,25 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
             Some(("resethistory", _matches)) => ConfigSubCommand::ResetHistory,
             Some(("cleanhistory", _matches)) => ConfigSubCommand::CleanHistory,
             Some(("migrate", _matches)) => ConfigSubCommand::Migrate,
+            Some(("backup", matches)) => {
+                let backup_dir = matches.get_one("dir")
+                    .map(|s: &String| s.clone())
+                    .unwrap_or_else(|| {
+                        match std::env::current_dir() {
+                            Ok(path) => path.to_string_lossy().to_string(),
+                            Err(_) => ".".to_string() // Fallback to current directory if current_dir fails
+                        }
+                    });
+                ConfigSubCommand::ManualBackup(backup_dir)
+            },
             _ => panic!("Cli command missing"),
         },
         _ => ConfigSubCommand::None,
     };
+
+    let backup_dir = get_option_string(&matches, &config, "backup-dir", String::from("/var/backups/radiobrowser"))?;
+    let backup_max_age = get_option_duration(&matches, &config, "backup-max-age", String::from("1day"))?;
+    let backup_keep_count = get_option_number(&matches, &config, "backup-keep-count", 10)? as usize;
 
     let mut servers = get_hosts_from_config(&config)?;
     servers_pull.append(&mut servers);
@@ -982,6 +1032,9 @@ fn load_config() -> Result<Config, Box<dyn Error>> {
         clicks_timeout,
         max_station_history,
         unused_streaming_server_timeout,
+        backup_dir,
+        backup_max_age,
+        backup_keep_count,
         concurrency,
         connection_string,
         delete,

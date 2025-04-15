@@ -3,3 +3,9 @@ test.api.radio-browser.info
 
 [servers:vars]
 ansible_python_interpreter=auto
+# Choose webserver type: "apache2" or "nginx" 
+webserver=nginx
+# Email for SSL certificate
+email=admin@example.com
+# Version to install
+version=0.7.31

@@ -2,14 +2,47 @@
   apt:
     update_cache: yes
     upgrade: "yes"
-- name: Install apache2, mysql, certbot, fail2ban
+
+# Install MariaDB (MySQL) and Redis for both configurations
+- name: Install MariaDB, Redis and other common dependencies
   apt:
-    name: apache2,mariadb-server,python3-pymysql,certbot,python3-certbot-apache
+    name: mariadb-server,python3-pymysql,certbot,fail2ban,redis-server
+    state: present
+
+- name: Configure Redis to listen only on localhost
+  lineinfile:
+    path: /etc/redis/redis.conf
+    regexp: '^bind '
+    line: 'bind 127.0.0.1'
+  notify: restart redis
+
+- name: Ensure Redis is running and enabled
+  service:
+    name: redis-server
+    state: started
+    enabled: yes
+
+# Apache specific installation
+- name: Install Apache2 and related packages
+  apt:
+    name: apache2,python3-certbot-apache
+    state: present
+  when: webserver == "apache2"
+
+# Nginx specific installation
+- name: Install Nginx and related packages
+  apt:
+    name: nginx,python3-certbot-nginx
+    state: present
+  when: webserver == "nginx"
+
+# Database Setup
 - name: Create a new database with name 'radio'
   mysql_db:
     name: radio
     state: present
     login_unix_socket: /var/run/mysqld/mysqld.sock
+
 - name: Create database user
   mysql_user:
     name: radiouser
@@ -17,44 +50,125 @@
     priv: 'radio.*:ALL'
     state: present
     login_unix_socket: /var/run/mysqld/mysqld.sock
-- name: Install a .deb package from the internet.
+
+# Install Radio Browser Software
+- name: Install RadioBrowser .deb package
   apt:
     deb: "https://gitlab.com/api/v4/projects/51058931/packages/generic/releases/{{version}}/radiobrowser-api-rust_{{version}}_ubuntu_{{ ansible_facts['distribution_version'] }}_amd64.deb"
+
+- name: Configure Redis as cache type in RadioBrowser config
+  lineinfile:
+    path: /etc/radiobrowser/config.toml
+    regexp: '^cache-type'
+    line: 'cache-type = "redis"'
+  notify: restart radiobrowser
+
+- name: Configure Redis URL in RadioBrowser config
+  lineinfile:
+    path: /etc/radiobrowser/config.toml
+    regexp: '^cache-url'
+    line: 'cache-url = "redis://localhost:6379"'
+  notify: restart radiobrowser
+
 - name: Create www root
   file:
     state: directory
     path: /var/www/radio
-- name: Add apache2 virtual host
+
+# Apache Configuration
+- name: Add Apache2 virtual host
   template:
     src: ../templates/radio-browser.conf.j2
     dest: /etc/apache2/sites-available/radio-browser.conf
-- name: Enable apache2 module proxy
+  when: webserver == "apache2"
+
+- name: Enable Apache2 module proxy
   apache2_module:
     state: present
     name: proxy_http
-- name: Enable apache2 module HTTP/2
+  when: webserver == "apache2"
+
+- name: Enable Apache2 module HTTP/2
   apache2_module:
     state: present
     name: http2
+  when: webserver == "apache2"
+
+- name: Disable prefork MPM (default)
+  apache2_module:
+    state: absent
+    name: mpm_prefork
+  when: webserver == "apache2"
+
+- name: Enable event MPM module
+  apache2_module:
+    state: present
+    name: mpm_event
+  when: webserver == "apache2"
+
 - name: HTTP2 protocol config
   lineinfile:
     path: /etc/apache2/apache2.conf
     regexp: '^Protocols h2'
     line: Protocols h2 h2c http/1.1
-- name: Disable logging
+  when: webserver == "apache2"
+
+- name: Disable Apache2 logging
   command: a2disconf other-vhosts-access-log
-- name: Disable default site
+  when: webserver == "apache2"
+
+- name: Disable Apache2 default site
   command: a2dissite 000-default
-- name: Enable radiobrowser site
+  when: webserver == "apache2"
+
+- name: Enable RadioBrowser Apache2 site
   command: a2ensite radio-browser
-- name: Reload service apache2
+  when: webserver == "apache2"
+
+- name: Reload service Apache2
   service:
     name: apache2
     state: reloaded
-- name: Enable radiobrowser service
+  when: webserver == "apache2"
+
+# Nginx Configuration
+- name: Add Nginx virtual host
+  template:
+    src: ../templates/nginx-radio-browser.conf.j2
+    dest: /etc/nginx/sites-available/radio-browser.conf
+  when: webserver == "nginx"
+
+- name: Create symbolic link to enable Nginx site
+  file:
+    src: /etc/nginx/sites-available/radio-browser.conf
+    dest: /etc/nginx/sites-enabled/radio-browser.conf
+    state: link
+  when: webserver == "nginx"
+
+- name: Remove default Nginx site
+  file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  when: webserver == "nginx"
+
+- name: Reload Nginx service
+  service:
+    name: nginx
+    state: reloaded
+  when: webserver == "nginx"
+
+# Enable RadioBrowser service
+- name: Enable RadioBrowser service
   service:
     name: radiobrowser
     state: restarted
     enabled: yes
-- name: Setup certbot
-  command: certbot --apache --agree-tos -m {{email}} -d {{inventory_hostname}} -n --redirect
+
+# Setup SSL with Certbot
+- name: Setup Certbot with Apache without redirect
+  command: certbot --apache --agree-tos -m {{email}} -d {{inventory_hostname}} -n --no-redirect
+  when: webserver == "apache2"
+
+- name: Setup Certbot with Nginx without redirect
+  command: certbot --nginx --agree-tos -m {{email}} -d {{inventory_hostname}} -n --no-redirect
+  when: webserver == "nginx"

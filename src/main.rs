@@ -25,6 +25,7 @@ use std::time::Instant;
 use std::{thread, time};
 
 mod api;
+mod backup;
 mod check;
 mod checkserver;
 mod cleanup;
@@ -61,12 +62,14 @@ where
     let mut once_cleanup = true;
     let mut once_check = true;
     let mut once_refresh_caches = true;
+    let mut once_backup = true;
 
     let mut last_time_refresh_config = Instant::now();
     let mut last_time_pull = Instant::now();
     let mut last_time_cleanup = Instant::now();
     let mut last_time_check = Instant::now();
     let mut last_time_refresh_caches = Instant::now();
+    let mut last_time_backup = Instant::now();
 
     let mut list_deleted: Vec<UuidWithTime> = vec![];
     let client = Client::new();
@@ -209,6 +212,27 @@ where
             }
         }
 
+        // Manage backups if backup directory is configured
+        if !config.backup_dir.is_empty()
+            && (once_backup 
+                || last_time_backup.elapsed().as_secs() >= config.backup_max_age.as_secs() / 2)
+        {
+            once_backup = false;
+            last_time_backup = Instant::now();
+            
+            match backup::manage_backups(
+                &conn.clone(),
+                &config.backup_dir,
+                config.backup_max_age.as_secs(),
+                config.backup_keep_count
+            ) {
+                Ok(_new_backup) => {}
+                Err(err) => {
+                    error!("Backup error: {}", err);
+                }
+            }
+        }
+
         thread::sleep(Duration::from_secs(10));
     });
 }
@@ -235,6 +259,11 @@ fn mainloopitem(mut connection: MysqlConnection, config: Config) -> Result<(), B
         }
         ConfigSubCommand::ResetHistory => {
             resethistory(&mut connection)?;
+        }
+        ConfigSubCommand::ManualBackup(ref backup_dir) => {
+            info!("Creating manual backup in directory: {}", backup_dir);
+            let backup_path = backup::create_manual_backup(&connection, backup_dir)?;
+            println!("Manual backup successfully created at: {}", backup_path.display());
         }
         _ => {
             jobs(connection.clone());

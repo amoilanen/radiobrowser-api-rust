@@ -1,5 +1,9 @@
 ---
 - hosts: all
-  remote_user: root
+  
+  # Default variable if not specified in the inventory
+  vars:
+    webserver: "nginx"  # Options: "apache2" or "nginx"
+  
   roles:
     - radiobrowser

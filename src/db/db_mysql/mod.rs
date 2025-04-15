@@ -317,6 +317,30 @@ impl MysqlConnection {
 }
 
 impl DbConnection for MysqlConnection {
+    fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>, mysql::Error> {
+        let mut conn = self.pool.get_conn()?;
+        let query = format!(
+            "SELECT StationUuid,Name,Url,Homepage,Favicon,Tags,CountryCode,CountrySubdivisionCode,LanguageCodes,GeoLat,GeoLong FROM Station ORDER BY StationID ASC"
+        );
+        let list =
+        conn.query_map(query, |(stationuuid, name, url, homepage, favicon, tags, countrycode, iso_3166_2, languagecodes, geo_lat, geo_long)| {
+            DbStationItemEditor {
+                stationuuid,
+                url,
+                name,
+                homepage,
+                favicon,
+                tags,
+                countrycode,
+                iso_3166_2,
+                languagecodes,
+                geo_lat,
+                geo_long,
+            }
+        })?;
+        Ok(list)
+    }
+
     fn get_stations_uuid_order_by_changes(&mut self, min_change_count: u32) -> Result<Vec<String>, Box<dyn Error>> {
         let query = format!(r#"SELECT StationUuid, COUNT(*) AS change_count FROM StationHistory GROUP BY StationUuid HAVING change_count > {} ORDER BY change_count DESC"#, min_change_count);
         let mut conn = self.pool.get_conn()?;

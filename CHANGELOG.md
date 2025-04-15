@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+* BACKUP: Added automatic backup system for database
+* NGINX: Added Nginx configuration template for Ansible deployment
+* ANSIBLE: Added Redis server installation and configuration to deployment 
+* ANSIBLE: Configure RadioBrowser to use Redis cache by default
+* ANSIBLE: Configure web servers to keep both HTTP and HTTPS available without redirect
 
 ## [0.7.31] 2024-12-20
 ### Added

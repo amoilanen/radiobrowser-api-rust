@@ -34,6 +34,7 @@ pub trait DbConnection {
     fn get_stations_by_uuid(&self, uuids: Vec<String>) -> Result<Vec<DbStationItem>,Box<dyn Error>>;
     fn get_stations_by_column_multiple(&self,column_name: &str,search: Option<String>,exact: bool,order: &str,reverse: bool,hidebroken: bool,offset: u32,limit: u32) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
     fn get_stations_by_all(&self,order: &str,reverse: bool,hidebroken: bool,offset: u32,limit: u32) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
+    fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>, mysql::Error>;
     fn get_stations_uuid_order_by_changes(&mut self, min_change_count: u32) -> Result<Vec<String>, Box<dyn Error>>;
     fn get_stations_advanced(
         &self,name: Option<String>,name_exact: bool,country: Option<String>,country_exact: bool,countrycode: Option<String>,

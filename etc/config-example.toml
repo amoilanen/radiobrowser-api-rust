@@ -133,6 +133,15 @@ refresh-config-interval = "1day"
 ## Delete older station history items, 0 deactivates deletion
 max-station-history = 5
 
+## Backup
+## ======
+## Directory for storing backups
+backup-dir = "/var/backups/radiobrowser"
+## Maximum age of the most recent backup before creating a new one
+backup-max-age = "1day"
+## Maximum number of backups to keep (oldest will be deleted)
+backup-keep-count = 10
+
 ## Mirroring
 ## =========
 ## Mirror pull interval in seconds

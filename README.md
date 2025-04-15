@@ -259,9 +259,16 @@ git clone https://gitlab.com/radiobrowser/radiobrowser-api-rust.git
 cd radiobrowser-api-rust
 # checkout stable
 git checkout stable
-# deploy, change email adress, for ssl with certbot
-ansible-playbook -e "email=test@example.com" -e "version=0.7.31" -e "ansible_python_interpreter=auto" -i "test.example.com,test2.example.com" ansible/playbook.yml
+# deploy, change email address for SSL with certbot
+# You can choose webserver type: "nginx" (default) or "apache2"
+ansible-playbook -e "email=test@example.com" -e "version=0.7.31" -e "webserver=nginx" -e "ansible_python_interpreter=auto" -i "test.example.com,test2.example.com" ansible/playbook.yml
 ```
+
+The Ansible playbook supports the following configuration options:
+- `email`: Email address for SSL certificate (required)
+- `version`: Version of RadioBrowser to install (required)
+- `webserver`: Choose between "nginx" (default) or "apache2" for the web server
+- `ansible_python_interpreter`: Python interpreter to use (recommended: "auto")
 
 ## Building
 
