@@ -10,4 +10,8 @@ chown radiobrowser:radiobrowser /var/log/radiobrowser
 mkdir -p /var/lib/radiobrowser
 chown radiobrowser:radiobrowser /var/lib/radiobrowser
 
+# Create backup dir
+mkdir -p /var/backups/radiobrowser
+chown radiobrowser:radiobrowser /var/backups/radiobrowser
+
 #DEBHELPER#

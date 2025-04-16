@@ -2,13 +2,13 @@ mod config;
 mod config_error;
 mod data_mapping_item;
 
-use clap::ArgAction;
-use clap::{Arg, Command};
 pub use config::CacheType;
 pub use config::Config;
 pub use config::ConfigSubCommand;
 pub use config_error::ConfigError;
+use clap::Parser;
 use humantime;
+use humantime::DurationError;
 use once_cell::sync::OnceCell;
 use uuid::Uuid;
 use std::error::Error;
@@ -28,35 +28,78 @@ static INSTANCE_TAG_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell
 
 pub fn load_main_config() -> Result<(), Box<dyn Error>> {
     debug!("load_main_config()");
-    match load_config() {
-        Ok(config) => {
-            trace!("Config: {:#?}", config);
-            let m = INSTANCE_CONFIG.get_or_init(|| Mutex::new(config.clone()));
-            *(m.lock()?) = config;
+    
+    // Parse command line arguments using clap's derive feature
+    let cli_args = config::CliArgs::parse();
+    
+    // First build config from CLI arguments and environment variables
+    let mut config = build_config_from_options(&cli_args.config_options)?;
+    
+    // Map CLI subcommands to ConfigSubCommand
+    if let Some(command) = &cli_args.command {
+        match command {
+            config::Commands::Cli { subcommand } => {
+                match subcommand {
+                    config::CliSubcommands::ResetHistory => {
+                        config.sub_command = ConfigSubCommand::ResetHistory;
+                    },
+                    config::CliSubcommands::CleanHistory => {
+                        config.sub_command = ConfigSubCommand::CleanHistory;
+                    },
+                    config::CliSubcommands::Migrate => {
+                        config.sub_command = ConfigSubCommand::Migrate;
+                    },
+                    config::CliSubcommands::Backup { dir } => {
+                        let backup_dir = dir.clone().unwrap_or_else(|| {
+                            match std::env::current_dir() {
+                                Ok(path) => path.to_string_lossy().to_string(),
+                                Err(_) => ".".to_string() // Fallback to current directory if current_dir fails
+                            }
+                        });
+                        config.sub_command = ConfigSubCommand::ManualBackup(backup_dir);
+                    },
+                }
+            }
         }
-        Err(err) => warn!("Unable to load file: {}", err),
     }
+    
+    // Then load from config file if specified, AFTER clap has been processed
+    if !cli_args.config_file.is_empty() {
+        debug!("Loading config from file: {}", cli_args.config_file);
+        match load_config_from_file(&cli_args.config_file, &mut config) {
+            Ok(_) => {
+                trace!("Config loaded from file");
+            },
+            Err(err) => warn!("Unable to load config file '{}': {}", cli_args.config_file, err),
+        }
+    }
+    
+    trace!("Final config: {:#?}", config);
+    let m = INSTANCE_CONFIG.get_or_init(|| Mutex::new(config.clone()));
+    *(m.lock()?) = config;
+    
     Ok(())
 }
-pub fn load_all_extra_configs(c: &Config) -> Result<(), Box<dyn Error>> {
-    match data_mapping_item::read_map_csv_file(&c.language_replace_filepath) {
+
+pub fn load_all_extra_configs(config: &Config) -> Result<(), Box<dyn Error>> {
+    match data_mapping_item::read_map_csv_file(&config.language_replace_filepath) {
         Ok(data) => {
             let m = INSTANCE_LANGUAGE_REPLACE.get_or_init(|| Mutex::new(data.clone()));
             *(m.lock()?) = data;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
-            &c.language_replace_filepath, err
+            &config.language_replace_filepath, err
         ),
     }
-    match data_mapping_item::read_map_csv_file(&c.tag_replace_filepath) {
+    match data_mapping_item::read_map_csv_file(&config.tag_replace_filepath) {
         Ok(data) => {
             let m = INSTANCE_TAG_REPLACE.get_or_init(|| Mutex::new(data.clone()));
             *(m.lock()?) = data;
         }
-        Err(err) => warn!("Unable to load file '{}': {}", &c.tag_replace_filepath, err),
+        Err(err) => warn!("Unable to load file '{}': {}", &config.tag_replace_filepath, err),
     }
-    match data_mapping_item::read_map_csv_file(&c.language_to_code_filepath) {
+    match data_mapping_item::read_map_csv_file(&config.language_to_code_filepath) {
         Ok(data) => {
             let data_lower: HashMap<String, String> = data
                 .into_iter()
@@ -67,37 +110,37 @@ pub fn load_all_extra_configs(c: &Config) -> Result<(), Box<dyn Error>> {
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
-            &c.language_to_code_filepath, err
+            &config.language_to_code_filepath, err
         ),
     }
-    match data_mapping_item::read_map_csv_file(&c.iso_3166_2_filepath) {
+    match data_mapping_item::read_map_csv_file(&config.iso_3166_2_filepath) {
         Ok(data) => {
             let m = INSTANCE_ISO_3166_2.get_or_init(|| Mutex::new(data.clone()));
             *(m.lock()?) = data;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
-            &c.iso_3166_2_filepath, err
+            &config.iso_3166_2_filepath, err
         ),
     }
-    match data_mapping_item::read_list_csv_file(&c.streams_to_delete_filepath) {
+    match data_mapping_item::read_list_csv_file(&config.streams_to_delete_filepath) {
         Ok(data) => {
             let m = INSTANCE_STREAM_DELETE.get_or_init(|| Mutex::new(data.clone()));
             *(m.lock()?) = data;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
-            &c.streams_to_delete_filepath, err
+            &config.streams_to_delete_filepath, err
         ),
     }
-    match data_mapping_item::read_list_station_json_file(&c.streams_to_update_filepath) {
+    match data_mapping_item::read_list_station_json_file(&config.streams_to_update_filepath) {
         Ok(data) => {
             let m = INSTANCE_STREAM_UPDATE.get_or_init(|| Mutex::new(data.clone()));
             *(m.lock()?) = data;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
-            &c.streams_to_update_filepath, err
+            &config.streams_to_update_filepath, err
         ),
     }
     Ok(())
@@ -149,130 +192,414 @@ pub fn convert_language_to_code<P: AsRef<str>>(language: P) -> Option<String> {
     }
 }
 
-fn get_option_string(
-    matches: &clap::ArgMatches,
-    config: &toml::Value,
-    setting_name: &str,
-    default_value: String,
-) -> Result<String, Box<dyn Error>> {
-    let value_from_clap: Option<String> = matches.get_one(setting_name).map(|x: &String|x.to_owned());
-    if let Some(value_from_clap) = value_from_clap {
-        return Ok(value_from_clap.clone());
-    }
+fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, DurationError> {
+    let hostname_str: String = hostname::get()
+        .map(|os_string| os_string.to_string_lossy().into_owned())
+        .unwrap_or("".to_string());
+    
+    // Create config directly from options without unwrapping
+    let config = Config {
+        allow_database_downgrade: options.allow_database_downgrade,
+        broken_stations_never_working_timeout: parse_duration(&options.broken_stations_never_working_timeout)?,
+        broken_stations_timeout: parse_duration(&options.broken_stations_timeout)?,
+        check_stations: options.stations,
+        checks_timeout: parse_duration(&options.checks_timeout)?,
+        click_valid_timeout: parse_duration(&options.click_valid_timeout)?,
+        clicks_timeout: parse_duration(&options.clicks_timeout)?,
+        max_station_history: options.max_station_history,
+        unused_streaming_server_timeout: parse_duration(&options.unused_streaming_server_timeout)?,
+        backup_dir: options.backup_dir.clone(),
+        backup_max_age: parse_duration(&options.backup_max_age)?,
+        backup_keep_count: options.backup_keep_count,
+        concurrency: options.concurrency,
+        connection_string: options.database.clone(),
+        delete: options.delete,
+        enable_check: options.enable_check,
+        no_migrations: options.no_migrations,
+        ignore_migration_errors: options.ignore_migration_errors,
+        listen_host: options.listen_host.clone(),
+        listen_port: options.listen_port,
+        log_dir: options.log_dir.clone(),
+        log_level: options.log_level as usize,
+        log_json: options.log_json,
+        max_depth: options.max_depth,
+        mirror_pull_interval: parse_duration(&options.mirror_pull_interval)?,
+        pause: parse_duration(&options.pause)?,
+        prometheus_exporter_prefix: options.prometheus_exporter_prefix.clone(),
+        prometheus_exporter: options.prometheus_exporter,
+        retries: options.retries,
+        server_url: options.server_url.clone(),
+        servers_pull: options.mirror.clone().unwrap_or_default(),
+        source: options.source.clone().unwrap_or(hostname_str),
+        server_location: options.server_location.clone(),
+        server_country_code: options.server_country_code.clone(),
+        static_files_dir: options.static_files_dir.clone(),
+        tcp_timeout: parse_duration(&options.tcp_timeout)?,
+        threads: options.threads,
+        update_caches_interval: parse_duration(&options.update_caches_interval)?,
+        useragent: options.useragent.clone(),
+        cache_type: options.cache_type,
+        cache_url: options.cache_url.clone(),
+        cache_ttl: parse_duration(&options.cache_ttl)?,
+        chunk_size_changes: options.chunk_size_changes,
+        chunk_size_checks: options.chunk_size_checks,
+        chunk_size_clicks: options.chunk_size_clicks,
+        max_duplicates: options.max_duplicates,
+        check_servers: options.server_info_check,
+        check_servers_chunksize: options.server_info_check_chunksize,
+        language_replace_filepath: options.replace_language_file.clone(),
+        language_to_code_filepath: options.language_to_code_file.clone(),
+        iso_3166_2_filepath: options.iso_3166_2_list.clone(),
+        streams_to_update_filepath: options.stream_update_list.clone(),
+        streams_to_delete_filepath: options.stream_deletion_list.clone(),
+        tag_replace_filepath: options.replace_tag_file.clone(),
+        enable_extract_favicon: options.enable_extract_favicon,
+        recheck_existing_favicon: options.recheck_existing_favicon,
+        favicon_size_min: options.favicon_size_min,
+        favicon_size_max: options.favicon_size_max,
+        favicon_size_optimum: options.favicon_size_optimum,
+        refresh_config_interval: parse_duration(&options.refresh_config_interval)?,
+        cleanup_interval: parse_duration(&options.cleanup_interval)?,
+        api_default_limit: options.api_default_limit,
+        api_max_limit: options.api_max_limit,
+        sub_command: ConfigSubCommand::None,
+    };
+    
+    Ok(config)
+}
 
-    let setting = config.get(setting_name);
-    if let Some(setting) = setting {
+fn parse_duration(duration_str: &str) -> Result<Duration, DurationError> {
+    Ok(duration_str.parse::<humantime::Duration>()?.into())
+}
+
+fn load_config_from_file(config_file_path: &str, config: &mut Config) -> Result<(), Box<dyn Error>> {
+    let contents = fs::read_to_string(config_file_path)?;
+    let toml_config = toml::from_str::<toml::Value>(&contents)?;
+    
+    // Only update values that weren't specified in CLI or environment
+    
+    // Strings
+    update_config_string(&toml_config, "static-files-dir", &mut config.static_files_dir)?;
+    update_config_string(&toml_config, "log-dir", &mut config.log_dir)?;
+    update_config_string(&toml_config, "listen-host", &mut config.listen_host)?;
+    update_config_string(&toml_config, "server-url", &mut config.server_url)?;
+    update_config_string(&toml_config, "source", &mut config.source)?;
+    update_config_string(&toml_config, "server-location", &mut config.server_location)?;
+    update_config_string(&toml_config, "server-country-code", &mut config.server_country_code)?;
+    update_config_string(&toml_config, "useragent", &mut config.useragent)?;
+    update_config_string(&toml_config, "cache-url", &mut config.cache_url)?;
+    update_config_string(&toml_config, "database", &mut config.connection_string)?;
+    update_config_string(&toml_config, "prometheus-exporter-prefix", &mut config.prometheus_exporter_prefix)?;
+    update_config_string(&toml_config, "replace-language-file", &mut config.language_replace_filepath)?;
+    update_config_string(&toml_config, "replace-tag-file", &mut config.tag_replace_filepath)?;
+    update_config_string(&toml_config, "language-to-code-file", &mut config.language_to_code_filepath)?;
+    update_config_string(&toml_config, "iso-3166-2-list", &mut config.iso_3166_2_filepath)?;
+    update_config_string(&toml_config, "stream-update-list", &mut config.streams_to_update_filepath)?;
+    update_config_string(&toml_config, "stream-deletion-list", &mut config.streams_to_delete_filepath)?;
+    update_config_string(&toml_config, "backup-dir", &mut config.backup_dir)?;
+    
+    // Numbers with specialized update functions for each field type
+    update_config_number_i32(&toml_config, "listen-port", &mut config.listen_port)?;
+    update_config_number_usize(&toml_config, "threads", &mut config.threads)?;
+    update_config_number_usize(&toml_config, "log-level", &mut config.log_level)?;
+    update_config_number_usize(&toml_config, "concurrency", &mut config.concurrency)?;
+    update_config_number_u32(&toml_config, "stations", &mut config.check_stations)?;
+    update_config_number_u8(&toml_config, "max-depth", &mut config.max_depth)?;
+    update_config_number_u8(&toml_config, "retries", &mut config.retries)?;
+    update_config_number_u64(&toml_config, "chunk-size-changes", &mut config.chunk_size_changes)?;
+    update_config_number_u64(&toml_config, "chunk-size-checks", &mut config.chunk_size_checks)?;
+    update_config_number_u64(&toml_config, "chunk-size-clicks", &mut config.chunk_size_clicks)?;
+    update_config_number_u64(&toml_config, "max-station-history", &mut config.max_station_history)?;
+    update_config_number_u64(&toml_config, "api-default-limit", &mut config.api_default_limit)?;
+    update_config_number_u64(&toml_config, "api-max-limit", &mut config.api_max_limit)?;
+    update_config_number_usize(&toml_config, "max-duplicates", &mut config.max_duplicates)?;
+    update_config_number_usize(&toml_config, "favicon-size-min", &mut config.favicon_size_min)?;
+    update_config_number_usize(&toml_config, "favicon-size-max", &mut config.favicon_size_max)?;
+    update_config_number_usize(&toml_config, "favicon-size-optimum", &mut config.favicon_size_optimum)?;
+    update_config_number_u32(&toml_config, "server-info-check-chunksize", &mut config.check_servers_chunksize)?;
+    update_config_number_usize(&toml_config, "backup-keep-count", &mut config.backup_keep_count)?;
+
+    // Booleans
+    update_config_bool(&toml_config, "prometheus-exporter", &mut config.prometheus_exporter)?;
+    update_config_bool(&toml_config, "no-migrations", &mut config.no_migrations)?;
+    update_config_bool(&toml_config, "ignore-migration-errors", &mut config.ignore_migration_errors)?;
+    update_config_bool(&toml_config, "allow-database-downgrade", &mut config.allow_database_downgrade)?;
+    update_config_bool(&toml_config, "log-json", &mut config.log_json)?;
+    update_config_bool(&toml_config, "enable-check", &mut config.enable_check)?;
+    update_config_bool(&toml_config, "delete", &mut config.delete)?;
+    update_config_bool(&toml_config, "server-info-check", &mut config.check_servers)?;
+    update_config_bool(&toml_config, "enable-extract-favicon", &mut config.enable_extract_favicon)?;
+    update_config_bool(&toml_config, "recheck-existing-favicon", &mut config.recheck_existing_favicon)?;
+    
+    // Durations
+    update_config_duration(&toml_config, "update-caches-interval", &mut config.update_caches_interval)?;
+    update_config_duration(&toml_config, "mirror-pull-interval", &mut config.mirror_pull_interval)?;
+    update_config_duration(&toml_config, "refresh-config-interval", &mut config.refresh_config_interval)?;
+    update_config_duration(&toml_config, "cleanup-interval", &mut config.cleanup_interval)?;
+    update_config_duration(&toml_config, "pause", &mut config.pause)?;
+    update_config_duration(&toml_config, "tcp-timeout", &mut config.tcp_timeout)?;
+    update_config_duration(&toml_config, "click-valid-timeout", &mut config.click_valid_timeout)?;
+    update_config_duration(&toml_config, "broken-stations-never-working-timeout", &mut config.broken_stations_never_working_timeout)?;
+    update_config_duration(&toml_config, "broken-stations-timeout", &mut config.broken_stations_timeout)?;
+    update_config_duration(&toml_config, "checks-timeout", &mut config.checks_timeout)?;
+    update_config_duration(&toml_config, "clicks-timeout", &mut config.clicks_timeout)?;
+    update_config_duration(&toml_config, "unused-streaming-server-timeout", &mut config.unused_streaming_server_timeout)?;
+    update_config_duration(&toml_config, "cache-ttl", &mut config.cache_ttl)?;
+    update_config_duration(&toml_config, "backup-max-age", &mut config.backup_max_age)?;
+    
+    // Cache type
+    if let Some(setting) = toml_config.get("cache-type") {
         if setting.is_str() {
-            let setting_decoded = setting.as_str();
-            if let Some(setting_decoded) = setting_decoded {
-                return Ok(String::from(setting_decoded));
+            if let Some(setting_str) = setting.as_str() {
+                config.cache_type = match setting_str {
+                    "none" => CacheType::None,
+                    "builtin" => CacheType::BuiltIn,
+                    "redis" => CacheType::Redis,
+                    "memcached" => CacheType::Memcached,
+                    _ => return Err(Box::new(ConfigError::TypeError(
+                        "cache-type".into(),
+                        "possible values are none,builtin,redis,memcached".into(),
+                    ))),
+                };
+            }
+        }
+    }
+    
+    // Add pull servers from both formats - always checking for duplicates
+    
+    // New array format
+    if let Some(mirror_array) = toml_config.get("mirror") {
+        if let Some(array) = mirror_array.as_array() {
+            for item in array {
+                if let Some(server) = item.as_str() {
+                    if !config.servers_pull.contains(&server.to_string()) {
+                        config.servers_pull.push(server.to_string());
+                    }
+                }
+            }
+        }
+    }
+    
+    // Also check old pullservers table format
+    if let Ok(servers) = get_hosts_from_config(&toml_config) {
+        for server in servers {
+            if !config.servers_pull.contains(&server) {
+                config.servers_pull.push(server);
+            }
+        }
+    }
+    
+    Ok(())
+}
+
+fn update_config_string(config: &toml::Value, key: &str, value: &mut String) -> Result<bool, Box<dyn Error>> {
+    if let Some(setting) = config.get(key) {
+        if setting.is_str() {
+            if let Some(setting_str) = setting.as_str() {
+                *value = setting_str.to_string();
+                return Ok(true);
             }
         } else {
             return Err(Box::new(ConfigError::TypeError(
-                setting_name.into(),
+                key.into(),
                 setting.to_string(),
             )));
         }
     }
-
-    Ok(default_value)
+    Ok(false)
 }
 
-fn get_option_duration(
-    matches: &clap::ArgMatches,
-    config: &toml::Value,
-    setting_name: &str,
-    default_value: String,
-) -> Result<Duration, Box<dyn Error>> {
-    let s = get_option_string(matches, config, setting_name, default_value)?;
-    Ok(s.parse::<humantime::Duration>()?.into())
-}
-
-fn get_option_number(
-    matches: &clap::ArgMatches,
-    config: &toml::Value,
-    setting_name: &str,
-    default_value: i64,
-) -> Result<i64, Box<dyn Error>> {
-    let value_from_clap = matches.get_one(setting_name);
-    if let Some(value_from_clap) = value_from_clap {
-        return Ok(*value_from_clap);
-    }
-
-    let setting = config.get(setting_name);
-    if let Some(setting) = setting {
-        if setting.is_integer() {
-            let setting_decoded = setting.as_integer();
-            if let Some(setting_decoded) = setting_decoded {
-                return Ok(setting_decoded);
-            }
-        } else {
-            return Err(Box::new(ConfigError::TypeError(
-                setting_name.into(),
-                setting.to_string(),
-            )));
-        }
-    }
-
-    Ok(default_value)
-}
-
-fn get_option_number_occurences(
-    matches: &clap::ArgMatches,
-    config: &toml::Value,
-    setting_name: &str,
-    default_value: usize,
-) -> Result<usize, Box<dyn Error>> {
-    let value_from_clap = matches.get_count(setting_name) as usize;
-    if value_from_clap > 0 {
-        return Ok(value_from_clap);
-    }
-
-    let setting = config.get(setting_name);
-    if let Some(setting) = setting {
-        if setting.is_integer() {
-            let setting_decoded = setting.as_integer();
-            if let Some(setting_decoded) = setting_decoded {
-                return Ok(setting_decoded as usize);
-            }
-        } else {
-            return Err(Box::new(ConfigError::TypeError(
-                setting_name.into(),
-                setting.to_string(),
-            )));
-        }
-    }
-
-    Ok(default_value)
-}
-
-fn get_option_bool(
-    matches: &clap::ArgMatches,
-    config: &toml::Value,
-    setting_name: &str,
-    default_value: bool,
+fn update_config_number_i32(
+    config: &toml::Value, 
+    key: &str, 
+    value: &mut i32
 ) -> Result<bool, Box<dyn Error>> {
-    let value_from_clap = matches.get_one(setting_name);
-    if let Some(value_from_clap) = value_from_clap {
-        return Ok(*value_from_clap);
-    }
-
-    let setting = config.get(setting_name);
-    if let Some(setting) = setting {
-        if setting.is_bool() {
-            let setting_decoded = setting.as_bool();
-            if let Some(setting_decoded) = setting_decoded {
-                return Ok(setting_decoded);
+    if let Some(setting) = config.get(key) {
+        if setting.is_integer() {
+            if let Some(setting_int) = setting.as_integer() {
+                match i32::try_from(setting_int) {
+                    Ok(converted) => {
+                        *value = converted;
+                        return Ok(true);
+                    },
+                    Err(_) => {
+                        return Err(Box::new(ConfigError::TypeError(
+                            key.into(),
+                            format!("Value {} cannot be converted to i32", setting_int),
+                        )));
+                    }
+                }
             }
         } else {
             return Err(Box::new(ConfigError::TypeError(
-                setting_name.into(),
+                key.into(),
                 setting.to_string(),
             )));
         }
     }
+    Ok(false)
+}
 
-    Ok(default_value)
+fn update_config_number_u8(
+    config: &toml::Value, 
+    key: &str, 
+    value: &mut u8
+) -> Result<bool, Box<dyn Error>> {
+    if let Some(setting) = config.get(key) {
+        if setting.is_integer() {
+            if let Some(setting_int) = setting.as_integer() {
+                match u8::try_from(setting_int) {
+                    Ok(converted) => {
+                        *value = converted;
+                        return Ok(true);
+                    },
+                    Err(_) => {
+                        return Err(Box::new(ConfigError::TypeError(
+                            key.into(),
+                            format!("Value {} cannot be converted to u8", setting_int),
+                        )));
+                    }
+                }
+            }
+        } else {
+            return Err(Box::new(ConfigError::TypeError(
+                key.into(),
+                setting.to_string(),
+            )));
+        }
+    }
+    Ok(false)
+}
+
+fn update_config_number_u32(
+    config: &toml::Value, 
+    key: &str, 
+    value: &mut u32
+) -> Result<bool, Box<dyn Error>> {
+    if let Some(setting) = config.get(key) {
+        if setting.is_integer() {
+            if let Some(setting_int) = setting.as_integer() {
+                match u32::try_from(setting_int) {
+                    Ok(converted) => {
+                        *value = converted;
+                        return Ok(true);
+                    },
+                    Err(_) => {
+                        return Err(Box::new(ConfigError::TypeError(
+                            key.into(),
+                            format!("Value {} cannot be converted to u32", setting_int),
+                        )));
+                    }
+                }
+            }
+        } else {
+            return Err(Box::new(ConfigError::TypeError(
+                key.into(),
+                setting.to_string(),
+            )));
+        }
+    }
+    Ok(false)
+}
+
+fn update_config_number_u64(
+    config: &toml::Value, 
+    key: &str, 
+    value: &mut u64
+) -> Result<bool, Box<dyn Error>> {
+    if let Some(setting) = config.get(key) {
+        if setting.is_integer() {
+            if let Some(setting_int) = setting.as_integer() {
+                match u64::try_from(setting_int) {
+                    Ok(converted) => {
+                        *value = converted;
+                        return Ok(true);
+                    },
+                    Err(_) => {
+                        return Err(Box::new(ConfigError::TypeError(
+                            key.into(),
+                            format!("Value {} cannot be converted to u64", setting_int),
+                        )));
+                    }
+                }
+            }
+        } else {
+            return Err(Box::new(ConfigError::TypeError(
+                key.into(),
+                setting.to_string(),
+            )));
+        }
+    }
+    Ok(false)
+}
+
+fn update_config_number_usize(
+    config: &toml::Value, 
+    key: &str, 
+    value: &mut usize
+) -> Result<bool, Box<dyn Error>> {
+    if let Some(setting) = config.get(key) {
+        if setting.is_integer() {
+            if let Some(setting_int) = setting.as_integer() {
+                match usize::try_from(setting_int) {
+                    Ok(converted) => {
+                        *value = converted;
+                        return Ok(true);
+                    },
+                    Err(_) => {
+                        return Err(Box::new(ConfigError::TypeError(
+                            key.into(),
+                            format!("Value {} cannot be converted to usize", setting_int),
+                        )));
+                    }
+                }
+            }
+        } else {
+            return Err(Box::new(ConfigError::TypeError(
+                key.into(),
+                setting.to_string(),
+            )));
+        }
+    }
+    Ok(false)
+}
+
+fn update_config_bool(config: &toml::Value, key: &str, value: &mut bool) -> Result<bool, Box<dyn Error>> {
+    if let Some(setting) = config.get(key) {
+        if setting.is_bool() {
+            if let Some(setting_bool) = setting.as_bool() {
+                *value = setting_bool;
+                return Ok(true);
+            }
+        } else {
+            return Err(Box::new(ConfigError::TypeError(
+                key.into(),
+                setting.to_string(),
+            )));
+        }
+    }
+    Ok(false)
+}
+
+fn update_config_duration(
+    config: &toml::Value, 
+    key: &str, 
+    value: &mut Duration
+) -> Result<bool, Box<dyn Error>> {
+    if let Some(setting) = config.get(key) {
+        if setting.is_str() {
+            if let Some(setting_str) = setting.as_str() {
+                *value = setting_str.parse::<humantime::Duration>()?.into();
+                return Ok(true);
+            }
+        } else {
+            return Err(Box::new(ConfigError::TypeError(
+                key.into(),
+                setting.to_string(),
+            )));
+        }
+    }
+    Ok(false)
 }
 
 fn get_hosts_from_config(config: &toml::Value) -> Result<Vec<String>, Box<dyn Error>> {
@@ -295,794 +622,4 @@ fn get_hosts_from_config(config: &toml::Value) -> Result<Vec<String>, Box<dyn Er
         }
     }
     Ok(list)
-}
-
-fn load_config() -> Result<Config, Box<dyn Error>> {
-    let hostname_str: String = hostname::get()
-        .map(|os_string| os_string.to_string_lossy().into_owned())
-        .unwrap_or("".to_string());
-
-    let matches = Command::new(crate_name!())
-        .version(crate_version!())
-        .author("segler_alex@web.de")
-        .about("HTTP Rest API for radiobrowser")
-        .subcommand(Command::new("cli")
-            .about("CLI commands")
-            .subcommand(Command::new("resethistory").about("Reset the station history"))
-            .subcommand(Command::new("cleanhistory").about("Remove duplicated steps in the station history"))
-            .subcommand(Command::new("migrate").about("Do a database migration if necessary"))
-            .subcommand(Command::new("backup")
-                .about("Create a manual backup of all stations")
-                .arg(
-                    Arg::new("dir")
-                        .short('d')
-                        .long("dir")
-                        .value_name("DIRECTORY")
-                        .help("Directory to store the backup file")
-                        .num_args(1)
-                )
-            )
-        )
-        .arg(
-            Arg::new("config-file")
-                .short('f')
-                .long("config-file")
-                .value_name("CONFIG-FILE")
-                .help("Path to config file")
-                .env("CONFIG_FILE")
-                .default_value("/etc/radiobrowser.toml")
-                .num_args(1),
-        ).arg(
-            Arg::new("log-dir")
-                .short('l')
-                .long("log-dir")
-                .value_name("LOG-DIR")
-                .help("Path to log dir")
-                .env("LOG_DIR")
-                .num_args(1),
-        ).arg(
-            Arg::new("replace-language-file")
-                .long("replace-language-file")
-                .value_name("REPLACE_LANGUAGE_FILE")
-                .help("Path to csv file for language replacement")
-                .env("REPLACE_LANGUAGE_FILE")
-                .num_args(1),
-        ).arg(
-            Arg::new("replace-tag-file")
-                .long("replace-tag-file")
-                .value_name("REPLACE_TAG_FILE")
-                .help("Path to csv file for tag replacement")
-                .env("REPLACE_TAG_FILE")
-                .num_args(1),
-        ).arg(
-            Arg::new("language-to-code-file")
-                .long("language-to-code-file")
-                .value_name("LANGUAGE_TO_CODE_FILE")
-                .help("Path to csv file for language to code mapping")
-                .env("LANGUAGE_TO_CODE_FILE")
-                .num_args(1),
-        ).arg(
-            Arg::new("iso-3166-2-list")
-                .long("iso-3166-2-list")
-                .value_name("ISO_3166_2_FILE")
-                .help("Path to csv file for country subdivision code mapping")
-                .env("ISO_3166_2_FILE")
-                .num_args(1),
-        ).arg(
-            Arg::new("stream-update-list")
-                .long("stream-update-list")
-                .value_name("STREAMS_UPDATE")
-                .help("Path to csv file to update streams by uuid")
-                .env("STREAMS_UPDATE")
-                .num_args(1),
-        ).arg(
-            Arg::new("stream-deletion-list")
-                .long("stream-deletion-list")
-                .value_name("STREAMS_DELETE")
-                .help("Path to csv file to delete streams by uuid")
-                .env("STREAMS_DELETE")
-                .num_args(1),
-        ).arg(
-            Arg::new("log-json")
-                .short('j')
-                .long("log-json")
-                .value_name("LOG_JSON")
-                .num_args(1)
-                .help("Log in JSON format"),
-        ).arg(
-            Arg::new("database")
-                .short('d')
-                .long("database")
-                .value_name("DATABASE_URL")
-                .help("Database connection url")
-                .env("DATABASE_URL")
-                .num_args(1),
-        ).arg(
-            Arg::new("listen-host")
-                .long("host")
-                .value_name("HOST")
-                .help("listening host ip")
-                .env("HOST")
-                .num_args(1),
-        ).arg(
-            Arg::new("server-url")
-                .short('s')
-                .long("server-url")
-                .value_name("SERVER_URL")
-                .help("full server url that should be used in docs")
-                .env("SERVER_URL")
-                .num_args(1),
-        ).arg(
-            Arg::new("listen-port")
-                .short('p')
-                .long("port")
-                .value_name("PORT")
-                .help("listening port")
-                .env("PORT")
-                .num_args(1),
-        ).arg(
-            Arg::new("prometheus-exporter")
-                .short('e')
-                .long("prometheus-exporter")
-                .value_name("PROMETHEUS_EXPORTER")
-                .num_args(1)
-                .help("export statistics through a prometheus compatible exporter"),
-        ).arg(
-            Arg::new("prometheus-exporter-prefix")
-                .long("prometheus-exporter-prefix")
-                .value_name("PROMETHEUS_EXPORTER_PREFIX")
-                .num_args(1)
-                .help("prefix for all exported values on /metrics"),
-        ).arg(
-            Arg::new("threads")
-                .short('t')
-                .long("threads")
-                .value_name("THREADS")
-                .help("concurrent threads used by socket")
-                .env("THREADS")
-                .num_args(1),
-        ).arg(
-            Arg::new("mirror")
-                .short('m')
-                .long("mirror")
-                .value_name("MIRROR")
-                .help("address of other radiobrowser server to pull updates from")
-                .action(ArgAction::Append)
-                .num_args(1),
-        ).arg(
-            Arg::new("update-caches-interval")
-                .short('u')
-                .long("update-caches-interval")
-                .value_name("UPDATE_CACHES_INTERVAL")
-                .help("update caches at an interval")
-                .env("UPDATE_CACHES_INTERVAL")
-                .num_args(1),
-        ).arg(
-            Arg::new("mirror-pull-interval")
-                .short('q')
-                .long("mirror-pull-interval")
-                .value_name("MIRROR_PULL_INTERVAL")
-                .help("pull from mirrors at an interval")
-                .env("MIRROR_PULL_INTERVAL")
-                .num_args(1),
-        ).arg(
-            Arg::new("refresh-config-interval")
-                .long("refresh-config-interval")
-                .value_name("REFRESH_CONFIG_INTERVAL")
-                .help("download / redownload config interval")
-                .env("REFRESH_CONFIG_INTERVAL")
-                .num_args(1),
-        ).arg(
-            Arg::new("cleanup-interval")
-                .long("cleanup-interval")
-                .value_name("CLEANUP_INTERVAL")
-                .help("cleanup tasks interval")
-                .env("CLEANUP_INTERVAL")
-                .num_args(1),
-        ).arg(
-            Arg::new("no-migrations")
-                .long("no-migrations")
-                .value_name("NO_MIGRATIONS")
-                .num_args(1)
-                .help("do not do migrations, exit if migrations needed"),
-        ).arg(
-            Arg::new("ignore-migration-errors")
-                .short('i')
-                .long("ignore-migration-errors")
-                .value_name("IGNORE_MIGRATION_ERRORS")
-                .num_args(1)
-                .help("ignore errors in migrations"),
-        ).arg(
-            Arg::new("allow-database-downgrade")
-                .short('a')
-                .long("allow-database-downgrade")
-                .value_name("ALLOW_DATABASE_DOWNGRADE")
-                .num_args(1)
-                .help("allows downgrade of database if tables were created with newer software version"),
-        ).arg(
-            Arg::new("log-level")
-                .short('v')
-                .long("verbose")
-                .value_name("LOG_LEVEL")
-                .num_args(0)
-                .action(ArgAction::Count)
-                .help("increases the log level. can be specified mutliple times 0..4"),
-        ).arg(
-            Arg::new("static-files-dir")
-                .short('g')
-                .long("static-files-dir")
-                .value_name("STATIC_FILES_DIR")
-                .help("directory that contains the static files")
-                .env("STATIC_FILES_DIR")
-                .num_args(1),
-        ).arg(
-            Arg::new("source")
-                .long("source")
-                .value_name("SOURCE")
-                .help("Source string for database check entries")
-                .env("SOURCE")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("server-location")
-                .long("server-location")
-                .help("freeform location server string")
-                .env("SERVERLOCATION")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("server-country-code")
-                .long("server-country-code")
-                .help("2 letter country code for server location")
-                .env("SERVERCOUNTRYCODE")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("useragent")
-                .long("useragent")
-                .value_name("USERAGENT")
-                .help("user agent value for http requests")
-                .env("USERAGENT")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("cache-type")
-                .long("cache-type")
-                .value_name("CACHETYPE")
-                .help("one of none,builtin,redis,memcached")
-                .env("CACHETYPE")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("cache-url")
-                .long("cache-url")
-                .value_name("URL")
-                .help("url to access cache server")
-                .env("CACHEURL")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("cache-ttl")
-                .long("cache-ttl")
-                .value_name("DURATION")
-                .help("time to life for cache items")
-                .env("CACHETTL")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("retries")
-                .short('r')
-                .long("retries")
-                .value_name("RETRIES")
-                .help("Max number of retries for station checks")
-                .env("RETRIES")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("click-valid-timeout")
-                .long("click_valid_timeout")
-                .value_name("CLICK_VALID_TIMEOUT")
-                .help("Possible clicks from the same IP. IPs are removed after this timespan.")
-                .env("CLICK_VALID_TIMEOUT")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("broken-stations-never-working-timeout")
-                .long("broken_stations_never_working_timeout")
-                .value_name("BROKEN_STATIONS_NEVER_WORKING_TIMEOUT")
-                .help("Broken streams are removed after this timespan, if they have never worked.")
-                .env("BROKEN_STATIONS_NEVER_WORKING_TIMEOUT")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("broken-stations-timeout")
-                .long("broken_stations_timeout")
-                .value_name("BROKEN_STATIONS_TIMEOUT")
-                .help("Broken streams are removed after this timespan.")
-                .env("BROKEN_STATIONS_TIMEOUT")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("checks-timeout")
-                .long("checks_timeout")
-                .value_name("CHECKS_TIMEOUT")
-                .help("Checks are removed after this timespan.")
-                .env("CHECKS_TIMEOUT")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("clicks-timeout")
-                .long("clicks_timeout")
-                .value_name("CLICKS_TIMEOUT")
-                .help("Clicks are removed after this timespan.")
-                .env("CLICKS_TIMEOUT")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("unused-streaming-server-timeout")
-                .long("unused_streaming_server_timeout")
-                .value_name("UNUSED_STREAMING_SERVER_TIMEOUT")
-                .help("Unused streaming servers are removed after this timespan.")
-                .env("UNUSED_STREAMING_SERVER_TIMEOUT")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("max-depth")
-                .long("max_depth")
-                .value_name("MAX_DEPTH")
-                .help("max recursive link check depth")
-                .env("MAX_DEPTH")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("tcp-timeout")
-                .long("tcp_timeout")
-                .value_name("TCP_TIMEOUT")
-                .help("tcp connect/read timeout")
-                .env("TCP_TIMEOUT")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("pause")
-                .long("pause")
-                .value_name("PAUSE")
-                .help("database check pauses")
-                .env("PAUSE")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("stations")
-                .short('n')
-                .long("stations")
-                .value_name("STATIONS")
-                .help("batch size for station checks")
-                .env("STATIONS")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("concurrency")
-                .short('c')
-                .long("concurrency")
-                .value_name("CONCURRENCY")
-                .help("streams checked in parallel")
-                .env("CONCURRENCY")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("chunk-size-changes")
-                .long("chunk-size-changes")
-                .value_name("CHUNK_SIZE_CHANGES")
-                .help("chunk size for downloading changes")
-                .env("CHUNK_SIZE_CHANGES")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("chunk-size-checks")
-                .long("chunk-size-checks")
-                .value_name("CHUNK_SIZE_CHECKS")
-                .help("chunk size for downloading checks")
-                .env("CHUNK_SIZE_CHECKS")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("max-station-history")
-                .long("max-station-history")
-                .value_name("MAX_STATION_HISTORY")
-                .help("keep only last x station history items")
-                .env("MAX_STATION_HISTORY")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("delete")
-                .short('x')
-                .long("delete")
-                .value_name("DELETE")
-                .help("delete broken stations according to rules")
-                .env("DELETE")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("max-duplicates")
-                .long("max-duplicates")
-                .value_name("MAX_DUPLICATES")
-                .help("Maximum stations that have the same url")
-                .env("MAX_DUPLICATES")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("favicon-size-min")
-                .long("favicon-size-min")
-                .value_name("FAVICON_SIZE_MIN")
-                .help("Minimum (width or height) of favicons extracted")
-                .env("FAVICON_SIZE_MIN")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("favicon-size-max")
-                .long("favicon-size-max")
-                .value_name("FAVICON_SIZE_MAX")
-                .help("Maximum (width or height) of favicons extracted")
-                .env("FAVICON_SIZE_MAX")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("favicon-size-optimum")
-                .long("favicon-size-optimum")
-                .value_name("FAVICON_SIZE_OPTIMUM")
-                .help("Optimum size of favicons extracted")
-                .env("FAVICON_SIZE_OPTIMUM")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("enable-check")
-                .long("enable-check")
-                .value_name("ENABLE_CHECK")
-                .help("enable station checks")
-                .env("ENABLE_CHECK")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("enable-extract-favicon")
-                .long("enable-extract-favicon")
-                .value_name("ENABLE_EXTRACT_FAVICON")
-                .help("enable checking homepage for new icon")
-                .env("ENABLE_EXTRACT_FAVICON")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("recheck-existing-favicon")
-                .long("recheck-existing-favicon")
-                .value_name("RECHECK_EXISTING_FAVICON")
-                .help("recheck existing favicons")
-                .env("RECHECK_EXISTING_FAVICON")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("server-info-check")
-                .long("server-info-check")
-                .value_name("ENABLE_SERVER_CHECK")
-                .help("enable server checks")
-                .env("ENABLE_SERVER_CHECK")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("server-info-check-chunksize")
-                .long("server-info-check-chunksize")
-                .value_name("ENABLE_SERVER_CHECK_CHUNKSIZE")
-                .help("chunk size for server check")
-                .env("ENABLE_SERVER_CHECK_CHUNKSIZE")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("backup-dir")
-                .long("backup-dir")
-                .value_name("BACKUP_DIR")
-                .help("Directory for backups")
-                .env("BACKUP_DIR")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("backup-max-age")
-                .long("backup-max-age")
-                .value_name("BACKUP_MAX_AGE")
-                .help("Max age of the youngest backup before creating a new one")
-                .env("BACKUP_MAX_AGE")
-                .num_args(1),
-        )
-        .arg(
-            Arg::new("backup-keep-count")
-                .long("backup-keep-count")
-                .value_name("BACKUP_KEEP_COUNT")
-                .help("Max count of backups before deleting oldest ones")
-                .env("BACKUP_KEEP_COUNT")
-                .num_args(1),
-        ).get_matches();
-
-    let config_file_path: String = matches
-        .get_one("config-file")
-        .map(|x: &String|x.to_owned())
-        .unwrap_or(String::from("/etc/radiobrowser.toml"));
-
-    let contents = fs::read_to_string(config_file_path)?;
-    let config = toml::from_str::<toml::Value>(&contents)?;
-
-    let connection_string = get_option_string(
-        &matches,
-        &config,
-        "database",
-        String::from("mysql://radiouser:password@localhost/radio"),
-    )?;
-    let static_files_dir: String = get_option_string(
-        &matches,
-        &config,
-        "static-files-dir",
-        String::from("./static/"),
-    )?;
-    let log_dir: String = get_option_string(&matches, &config, "log-dir", String::from("."))?;
-    let listen_host: String =
-        get_option_string(&matches, &config, "listen-host", String::from("127.0.0.1"))?;
-    let listen_port: i32 = get_option_number(&matches, &config, "listen-port", 8080)? as i32;
-
-    let prometheus_exporter: bool =
-        get_option_bool(&matches, &config, "prometheus-exporter", true)?;
-    let prometheus_exporter_prefix: String = get_option_string(
-        &matches,
-        &config,
-        "prometheus-exporter-prefix",
-        String::from("radio_browser_"),
-    )?;
-
-    let server_url: String = get_option_string(
-        &matches,
-        &config,
-        "server-url",
-        String::from("http://localhost"),
-    )?;
-    let threads: usize = get_option_number(&matches, &config, "threads", 1)? as usize;
-    let update_caches_interval = get_option_duration(
-        &matches,
-        &config,
-        "update-caches-interval",
-        String::from("2mins"),
-    )?;
-    let mirror_pull_interval = get_option_duration(
-        &matches,
-        &config,
-        "mirror-pull-interval",
-        String::from("5mins"),
-    )?;
-    let refresh_config_interval = get_option_duration(
-        &matches,
-        &config,
-        "refresh-config-interval",
-        String::from("1day"),
-    )?;
-    let no_migrations: bool = get_option_bool(&matches, &config, "no-migrations", false)?;
-    let ignore_migration_errors: bool =
-        get_option_bool(&matches, &config, "ignore-migration-errors", false)?;
-    let allow_database_downgrade: bool =
-        get_option_bool(&matches, &config, "allow-database-downgrade", false)?;
-    let log_level: usize = get_option_number_occurences(&matches, &config, "log-level", 0)?;
-    let log_json: bool = get_option_bool(&matches, &config, "log-json", false)?;
-    let check_servers: bool = get_option_bool(&matches, &config, "server-info-check", false)?;
-    let check_servers_chunksize =
-        get_option_number(&matches, &config, "server-info-check-chunksize", 100)? as u32;
-
-    let concurrency: usize = get_option_number(&matches, &config, "concurrency", 1)? as usize;
-    let check_stations: u32 = get_option_number(&matches, &config, "stations", 10)? as u32;
-    let enable_check: bool = get_option_bool(&matches, &config, "enable-check", false)?;
-    let enable_extract_favicon: bool =
-        get_option_bool(&matches, &config, "enable-extract-favicon", false)?;
-    let recheck_existing_favicon: bool =
-        get_option_bool(&matches, &config, "recheck-existing-favicon", false)?;
-
-    let favicon_size_min: usize =
-        get_option_number(&matches, &config, "favicon-size-min", 32)? as usize;
-    let favicon_size_max: usize =
-        get_option_number(&matches, &config, "favicon-size-max", 256)? as usize;
-    let favicon_size_optimum: usize =
-        get_option_number(&matches, &config, "favicon-size-optimum", 128)? as usize;
-
-    let delete: bool = get_option_bool(&matches, &config, "delete", false)?;
-    let pause = get_option_duration(&matches, &config, "pause", String::from("10secs"))?;
-    let tcp_timeout =
-        get_option_duration(&matches, &config, "tcp-timeout", String::from("10secs"))?;
-    let max_depth: u8 = get_option_number(&matches, &config, "max-depth", 5)? as u8;
-    let retries: u8 = get_option_number(&matches, &config, "retries", 5)? as u8;
-    let source: String = get_option_string(&matches, &config, "source", hostname_str)?;
-    let server_location: String =
-        get_option_string(&matches, &config, "server-location", String::from(""))?;
-    let server_country_code: String =
-        get_option_string(&matches, &config, "server-country-code", String::from(""))?;
-    let useragent = get_option_string(
-        &matches,
-        &config,
-        "useragent",
-        String::from("stream-check/0.1"),
-    )?;
-    let click_valid_timeout = get_option_duration(
-        &matches,
-        &config,
-        "click-valid-timeout",
-        String::from("1day"),
-    )?;
-    let broken_stations_never_working_timeout = get_option_duration(
-        &matches,
-        &config,
-        "broken-stations-never-working-timeout",
-        String::from("3days"),
-    )?;
-    let broken_stations_timeout = get_option_duration(
-        &matches,
-        &config,
-        "broken-stations-timeout",
-        String::from("30days"),
-    )?;
-    let cleanup_interval =
-        get_option_duration(&matches, &config, "cleanup-interval", String::from("1hour"))?;
-    let checks_timeout =
-        get_option_duration(&matches, &config, "checks-timeout", String::from("30days"))?;
-    let clicks_timeout =
-        get_option_duration(&matches, &config, "clicks-timeout", String::from("30days"))?;
-    let unused_streaming_server_timeout = 
-        get_option_duration(&matches, &config, "unused-streaming-server-timeout", String::from("1day"))?;
-    let language_replace_filepath = get_option_string(
-        &matches,
-        &config,
-        "replace-language-file",
-        "language-replace.csv".to_string(),
-    )?;
-    let tag_replace_filepath = get_option_string(
-        &matches,
-        &config,
-        "replace-tag-file",
-        "tag-replace.csv".to_string(),
-    )?;
-    let language_to_code_filepath = get_option_string(
-        &matches,
-        &config,
-        "language-to-code-file",
-        "language-to-code.csv".to_string(),
-    )?;
-    let iso_3166_2_filepath = get_option_string(
-        &matches,
-        &config,
-        "iso-3166-2-list",
-        "iso_3166_2.csv".to_string(),
-    )?;
-    let streams_to_update_filepath = get_option_string(
-        &matches,
-        &config,
-        "stream-update-list",
-        "update-stream-by-uuid.json".to_string(),
-    )?;
-    let streams_to_delete_filepath = get_option_string(
-        &matches,
-        &config,
-        "stream-deletion-list",
-        "delete-stream-by-uuid.csv".to_string(),
-    )?;
-    
-
-    let chunk_size_changes =
-        get_option_number(&matches, &config, "chunk-size-changes", 999999)? as usize;
-    let chunk_size_checks =
-        get_option_number(&matches, &config, "chunk-size-checks", 999999)? as usize;
-    let max_station_history = get_option_number(&matches, &config, "max-station-history", 10)? as u64;
-
-    let cache_type_str: String =
-        get_option_string(&matches, &config, "cache-type", String::from("none"))?;
-    let cache_url: String = get_option_string(&matches, &config, "cache-url", String::from(""))?;
-    let cache_ttl = get_option_duration(&matches, &config, "cache-ttl", String::from("60secs"))?;
-    let cache_type: CacheType = match cache_type_str.as_str() {
-        "none" => Ok(CacheType::None),
-        "builtin" => Ok(CacheType::BuiltIn),
-        "redis" => Ok(CacheType::Redis),
-        "memcached" => Ok(CacheType::Memcached),
-        _ => Err(ConfigError::TypeError(
-            "cache-type".into(),
-            "possible values are none,builtin,redis,memcached".into(),
-        )),
-    }?;
-
-    let max_duplicates = get_option_number(&matches, &config, "max-duplicates", 0)? as usize;
-    let mut servers_pull = vec![];
-    let mirrors = matches.get_many("mirror");
-    if let Some(mirrors) = mirrors {
-        for mirror in mirrors {
-            let x: &String = mirror;
-            servers_pull.push(x.clone());
-        }
-    }
-
-    let sub_command = match matches.subcommand() {
-        Some(("cli", matches)) => match matches.subcommand() {
-            Some(("resethistory", _matches)) => ConfigSubCommand::ResetHistory,
-            Some(("cleanhistory", _matches)) => ConfigSubCommand::CleanHistory,
-            Some(("migrate", _matches)) => ConfigSubCommand::Migrate,
-            Some(("backup", matches)) => {
-                let backup_dir = matches.get_one("dir")
-                    .map(|s: &String| s.clone())
-                    .unwrap_or_else(|| {
-                        match std::env::current_dir() {
-                            Ok(path) => path.to_string_lossy().to_string(),
-                            Err(_) => ".".to_string() // Fallback to current directory if current_dir fails
-                        }
-                    });
-                ConfigSubCommand::ManualBackup(backup_dir)
-            },
-            _ => panic!("Cli command missing"),
-        },
-        _ => ConfigSubCommand::None,
-    };
-
-    let backup_dir = get_option_string(&matches, &config, "backup-dir", String::from("/var/backups/radiobrowser"))?;
-    let backup_max_age = get_option_duration(&matches, &config, "backup-max-age", String::from("1day"))?;
-    let backup_keep_count = get_option_number(&matches, &config, "backup-keep-count", 10)? as usize;
-
-    let mut servers = get_hosts_from_config(&config)?;
-    servers_pull.append(&mut servers);
-    Ok(Config {
-        allow_database_downgrade,
-        broken_stations_never_working_timeout,
-        broken_stations_timeout,
-        check_stations,
-        checks_timeout,
-        click_valid_timeout,
-        clicks_timeout,
-        max_station_history,
-        unused_streaming_server_timeout,
-        backup_dir,
-        backup_max_age,
-        backup_keep_count,
-        concurrency,
-        connection_string,
-        delete,
-        enable_check,
-        ignore_migration_errors,
-        listen_host,
-        listen_port,
-        log_dir,
-        log_level,
-        log_json,
-        max_depth,
-        mirror_pull_interval,
-        pause,
-        prometheus_exporter_prefix,
-        prometheus_exporter,
-        retries,
-        server_url,
-        servers_pull,
-        source,
-        server_location,
-        server_country_code,
-        static_files_dir,
-        tcp_timeout,
-        threads,
-        update_caches_interval,
-        useragent,
-        cache_type,
-        cache_url,
-        cache_ttl,
-        chunk_size_changes,
-        chunk_size_checks,
-        max_duplicates,
-        check_servers,
-        check_servers_chunksize,
-        language_replace_filepath,
-        tag_replace_filepath,
-        language_to_code_filepath,
-        iso_3166_2_filepath,
-        streams_to_update_filepath,
-        streams_to_delete_filepath,
-        enable_extract_favicon,
-        recheck_existing_favicon,
-        favicon_size_min,
-        favicon_size_max,
-        favicon_size_optimum,
-        refresh_config_interval,
-        cleanup_interval,
-        no_migrations,
-        sub_command,
-    })
 }

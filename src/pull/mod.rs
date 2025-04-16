@@ -29,10 +29,10 @@ fn add_default_request_headers(req: RequestBuilder) -> RequestBuilder {
     req.header(USER_AGENT, format!("{}/{}", pkg_name, pkg_version))
 }
 
-pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: usize, chunk_size_checks: usize, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>) -> Result<(),Box<dyn Error>> where C: DbConnection + Clone {
+pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>) -> Result<(),Box<dyn Error>> where C: DbConnection + Clone {
     let list_deleted_uuids = list_deleted.iter().map(|item| item.uuid.to_string()).collect();
     for server in mirrors.iter() {
-        let result = pull_server(client, pool.clone(), &server, chunk_size_changes, chunk_size_checks, &list_deleted_uuids);
+        let result = pull_server(client, pool.clone(), &server, chunk_size_changes, chunk_size_checks, chunk_size_clicks, &list_deleted_uuids);
         match result {
             Ok(_) => {
             },
@@ -70,7 +70,7 @@ fn get_remote_version(client: &Client, server: &str) -> Result<u32,Box<dyn std::
     Ok(status.supported_version)
 }
 
-fn pull_history(client: &Client, server: &str, api_version: u32, lastid: Option<String>, chunk_size_changes: usize) -> Result<Vec<StationHistoryCurrent>, Box<dyn std::error::Error>> {
+fn pull_history(client: &Client, server: &str, api_version: u32, lastid: Option<String>, chunk_size_changes: u64) -> Result<Vec<StationHistoryCurrent>, Box<dyn std::error::Error>> {
     trace!("Pull history from '{}' (API: {}) ..", server, api_version);
     let path = match lastid {
         Some(id) => format!("{}/json/stations/changed?lastchangeuuid={}&limit={}",server, id, chunk_size_changes),
@@ -94,7 +94,7 @@ fn pull_history(client: &Client, server: &str, api_version: u32, lastid: Option<
     }
 }
 
-fn pull_checks(client: &Client, server: &str, api_version: u32, lastid: Option<String>, chunk_size_checks: usize) -> Result<Vec<StationCheck>, Box<dyn std::error::Error>> {
+fn pull_checks(client: &Client, server: &str, api_version: u32, lastid: Option<String>, chunk_size_checks: u64) -> Result<Vec<StationCheck>, Box<dyn std::error::Error>> {
     trace!("Pull checks from '{}' (API: {}) ..", server, api_version);
     let path = match lastid {
         Some(id) => format!("{}/json/checks?lastcheckuuid={}&limit={}",server, id, chunk_size_checks),
@@ -140,11 +140,11 @@ fn pull_stations_history(client: &Client, server: &str, api_version: u32, statio
     }
 }
 
-fn pull_clicks(client: &Client, server: &str, api_version: u32, lastid: Option<String>) -> Result<Vec<StationClick>, Box<dyn std::error::Error>> {
+fn pull_clicks(client: &Client, server: &str, api_version: u32, lastid: Option<String>, limit: u64) -> Result<Vec<StationClick>, Box<dyn std::error::Error>> {
     trace!("Pull clicks from '{}' (API: {}) ..", server, api_version);
     let path = match lastid {
-        Some(id) => format!("{}/json/clicks?lastclickuuid={}",server, id),
-        None => format!("{}/json/clicks",server),
+        Some(id) => format!("{}/json/clicks?lastclickuuid={}&limit={}",server, id, limit),
+        None => format!("{}/json/clicks?limit={}",server, limit),
     };
     trace!("{}", path);
     let result = add_default_request_headers(client.get(&path)).send()?;
@@ -184,7 +184,7 @@ fn pull_stations(client: &Client, server: &str, api_version: u32) -> Result<Vec<
     }
 }
 
-fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: usize, chunk_size_checks: usize, ignore_station_uuids: &Vec<String>) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection {
+fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection {
     let insert_chunksize = 2000;
     let mut station_change_count = 0;
     let mut station_check_count = 0;
@@ -194,11 +194,11 @@ fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_c
     let api_version = get_remote_version(client, server)?;
     loop {
         let lastid = connection_new.get_pull_server_lastid(server)?;
-        let mut list_changes = pull_history(client, server, api_version, lastid, chunk_size_changes)?;
-        let len = list_changes.len();
+        let mut pulled_changes = pull_history(client, server, api_version, lastid, chunk_size_changes)?;
+        let pulled_changes_len = pulled_changes.len() as u64;
 
-        trace!("Incremental station change sync ({})..", len);
-        let list_stations: Vec<StationChangeItemNew> = list_changes.drain(..).filter(|item| !ignore_station_uuids.contains(&item.stationuuid)).map(|item| item.into()).collect();
+        trace!("Incremental station change sync ({})..", pulled_changes_len);
+        let list_stations: Vec<StationChangeItemNew> = pulled_changes.drain(..).filter(|item| !ignore_station_uuids.contains(&item.stationuuid)).map(|item| item.into()).collect();
         for chunk in list_stations.chunks(insert_chunksize) {
             station_change_count = station_change_count + chunk.len();
             let last = chunk.last();
@@ -210,18 +210,18 @@ fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_c
             }
         }
 
-        if len < chunk_size_changes {
+        if pulled_changes_len < chunk_size_changes {
             break;
         }
     }
 
     loop {
         let lastcheckid = connection_new.get_pull_server_lastcheckid(server)?;
-        let mut list_checks = pull_checks(client, server, api_version, lastcheckid, chunk_size_checks)?;
-        let len = list_checks.len();
+        let mut pulled_checks = pull_checks(client, server, api_version, lastcheckid, chunk_size_checks)?;
+        let pulled_checks_len = pulled_checks.len() as u64;
 
-        trace!("Incremental checks sync ({})..", len);
-        let list_checks_converted: Vec<StationCheckItemNew> = list_checks.drain(..).map(|item| item.into()).collect();
+        trace!("Incremental checks sync ({})..", pulled_checks_len);
+        let list_checks_converted: Vec<StationCheckItemNew> = pulled_checks.drain(..).map(|item| item.into()).collect();
         station_check_count = station_check_count + list_checks_converted.len();
 
         for chunk in list_checks_converted.chunks(insert_chunksize) {
@@ -292,30 +292,28 @@ fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_c
                 trace!("Inserted checks ({})..", inserted.len());
             }
         }
-        if len < chunk_size_checks {
+        if pulled_checks_len < chunk_size_checks {
             break;
         }
     }
 
     loop {
-        // default chunksize from server is 10000
-        let download_chunksize = 10000;
         let insert_chunksize = 5000;
         let lastclickuuid = connection_new.get_pull_server_lastclickid(server)?;
-        let list_clicks = pull_clicks(client, server, api_version, lastclickuuid)?;
-        let len = list_clicks.len();
+        let pulled_clicks = pull_clicks(client, server, api_version, lastclickuuid, chunk_size_clicks)?;
+        let pulled_clicks_len = pulled_clicks.len() as u64;
         let mut local_station_click_count = 0;
 
-        trace!("Incremental clicks sync({})..", list_clicks.len());
+        trace!("Incremental clicks sync({})..", pulled_clicks.len());
         let mut list_clicks_converted = vec![];
-        for click in list_clicks {
+        for click in pulled_clicks {
             let clickuuid = click.clickuuid.clone();
             let value: StationClickItemNew = click.into();
             list_clicks_converted.push(value);
             station_click_count = station_click_count + 1;
             local_station_click_count = local_station_click_count + 1;
 
-            if station_click_count % insert_chunksize == 0 || local_station_click_count == len {
+            if station_click_count % insert_chunksize == 0 || local_station_click_count == pulled_clicks_len {
                 trace!("Insert {} clicks..", list_clicks_converted.len());
                 connection_new.insert_clicks(&list_clicks_converted)?;
                 connection_new.set_pull_server_lastclickid(server, &clickuuid)?;
@@ -323,7 +321,7 @@ fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_c
             }
         }
 
-        if len < download_chunksize {
+        if pulled_clicks_len < chunk_size_clicks {
             // last chunk reached
             break;
         }
@@ -409,7 +407,7 @@ impl From<StationClick> for StationClickItemNew {
             clickuuid: item.clickuuid,
             stationuuid: item.stationuuid,
             clicktimestamp: item.clicktimestamp,
-            ip: String::from(""),
+            //ip: String::from(""),
         }
     }
 }
