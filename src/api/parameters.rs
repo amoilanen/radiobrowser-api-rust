@@ -192,14 +192,14 @@ impl RequestParameters {
         v.map(|v| v.parse::<bool>()).transpose()
     }
 
-    pub fn get_number(&self, name: &str, default: u32) -> u32 {
+    pub fn get_number(&self, name: &str, default: u64) -> u64 {
         let v = self.values.get(name);
         if let Some(v) = v {
-            let parsed = v.parse::<u32>();
+            let parsed = v.parse::<u64>();
             if let Ok(parsed) = parsed {
                 return parsed;
             }else{
-                error!("could not parse type u32 '{}'", v);
+                error!("could not parse type u64 '{}'", v);
             }
         }
         default

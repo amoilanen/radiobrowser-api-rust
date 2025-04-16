@@ -40,11 +40,7 @@ pub fn export_stations_to_json<P: AsRef<Path>, C: DbConnection>(
             tags: station.tags.clone(),
             iso_3166_1: station.countrycode.clone(),
             iso_3166_2: station.iso_3166_2.clone(),
-            iso_639: if station.languagecodes.is_empty() {
-                None
-            } else {
-                Some(station.languagecodes.clone())
-            },
+            iso_639: station.languagecodes.clone(),
             geo_lat: station.geo_lat,
             geo_long: station.geo_long,
         })

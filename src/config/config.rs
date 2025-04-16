@@ -1,6 +1,7 @@
 use std::time::Duration;
+use clap::{Parser, Args, Subcommand, ValueEnum};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum CacheType {
     None,
     BuiltIn,
@@ -17,6 +18,312 @@ impl From<CacheType> for String {
             CacheType::Memcached => String::from("memcached"),
         }
     }
+}
+
+#[derive(Parser, Debug, Clone)]
+#[command(version, about = "HTTP Rest API for radiobrowser", author = "segler_alex@web.de")]
+pub struct CliArgs {
+    /// Path to config file
+    #[arg(short = 'f', long, env = "CONFIG_FILE", default_value = "/etc/radiobrowser/config.toml")]
+    pub config_file: String,
+
+    #[command(subcommand)]
+    pub command: Option<Commands>,
+    
+    #[clap(flatten)]
+    pub config_options: ConfigOptions,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum Commands {
+    /// CLI commands
+    Cli {
+        #[command(subcommand)]
+        subcommand: CliSubcommands,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum CliSubcommands {
+    /// Reset the station history
+    ResetHistory,
+    
+    /// Remove duplicated steps in the station history
+    CleanHistory,
+    
+    /// Do a database migration if necessary
+    Migrate,
+    
+    /// Create a manual backup of all stations
+    Backup {
+        /// Directory to store the backup file
+        #[arg(short, long)]
+        dir: Option<String>,
+    },
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct ConfigOptions {
+    /// Path to log dir
+    #[arg(short = 'l', long, env = "LOG_DIR", default_value = ".")]
+    pub log_dir: String,
+
+    /// Path to csv file for language replacement
+    #[arg(long, env = "REPLACE_LANGUAGE_FILE", default_value = "language-replace.csv")]
+    pub replace_language_file: String,
+
+    /// Path to csv file for tag replacement
+    #[arg(long, env = "REPLACE_TAG_FILE", default_value = "tag-replace.csv")]
+    pub replace_tag_file: String,
+
+    /// Path to csv file for language to code mapping
+    #[arg(long, env = "LANGUAGE_TO_CODE_FILE", default_value = "language-to-code.csv")]
+    pub language_to_code_file: String,
+
+    /// Path to csv file for country subdivision code mapping
+    #[arg(long, env = "ISO_3166_2_FILE", default_value = "iso_3166_2.csv")]
+    pub iso_3166_2_list: String,
+
+    /// Path to csv file to update streams by uuid
+    #[arg(long, env = "STREAMS_UPDATE", default_value = "update-stream-by-uuid.json")]
+    pub stream_update_list: String,
+
+    /// Path to csv file to delete streams by uuid
+    #[arg(long, env = "STREAMS_DELETE", default_value = "delete-stream-by-uuid.csv")]
+    pub stream_deletion_list: String,
+
+    /// Log in JSON format
+    #[arg(short = 'j', long, env = "LOG_JSON", default_value_t = false)]
+    pub log_json: bool,
+
+    /// Database connection url
+    #[arg(short = 'd', long, env = "DATABASE_URL", default_value = "mysql://radiouser:password@localhost/radio")]
+    pub database: String,
+
+    /// Listening host ip
+    #[arg(long, env = "HOST", default_value = "127.0.0.1")]
+    pub listen_host: String,
+
+    /// Full server url that should be used in docs
+    #[arg(short = 's', long, env = "SERVER_URL", default_value = "http://localhost")]
+    pub server_url: String,
+
+    /// Listening port
+    #[arg(short = 'p', long, env = "PORT", default_value_t = 8080)]
+    pub listen_port: i32,
+
+    /// Export statistics through a prometheus compatible exporter
+    #[arg(short = 'e', long, env = "PROMETHEUS_EXPORTER", default_value_t = true)]
+    pub prometheus_exporter: bool,
+
+    /// Prefix for all exported values on /metrics
+    #[arg(long, env = "PROMETHEUS_EXPORTER_PREFIX", default_value = "radio_browser_")]
+    pub prometheus_exporter_prefix: String,
+
+    /// Concurrent threads used by socket
+    #[arg(short = 't', long, env = "THREADS", default_value_t = 1)]
+    pub threads: usize,
+
+    /// Address of other radiobrowser server to pull updates from
+    #[arg(short = 'm', long, env = "MIRROR", action = clap::ArgAction::Append)]
+    pub mirror: Option<Vec<String>>,
+
+    /// Update caches at an interval
+    #[arg(short = 'u', long, env = "UPDATE_CACHES_INTERVAL", default_value = "2mins")]
+    pub update_caches_interval: String,
+
+    /// Pull from mirrors at an interval
+    #[arg(short = 'q', long, env = "MIRROR_PULL_INTERVAL", default_value = "5mins")]
+    pub mirror_pull_interval: String,
+
+    /// Download / redownload config interval
+    #[arg(long, env = "REFRESH_CONFIG_INTERVAL", default_value = "1day")]
+    pub refresh_config_interval: String,
+
+    /// Cleanup tasks interval
+    #[arg(long, env = "CLEANUP_INTERVAL", default_value = "1hour")]
+    pub cleanup_interval: String,
+
+    /// Do not do migrations, exit if migrations needed
+    #[arg(long, env = "NO_MIGRATIONS", default_value_t = false)]
+    pub no_migrations: bool,
+
+    /// Ignore errors in migrations
+    #[arg(short = 'i', long, env = "IGNORE_MIGRATION_ERRORS", default_value_t = false)]
+    pub ignore_migration_errors: bool,
+
+    /// Allows downgrade of database if tables were created with newer software version
+    #[arg(short = 'a', long, env = "ALLOW_DATABASE_DOWNGRADE", default_value_t = false)]
+    pub allow_database_downgrade: bool,
+
+    /// Increases the log level. Can be specified multiple times 0..4
+    #[arg(short = 'v', long, env = "LOG_LEVEL", action = clap::ArgAction::Count)]
+    pub log_level: u8,
+
+    /// Directory that contains the static files
+    #[arg(short = 'g', long, env = "STATIC_FILES_DIR", default_value = "./static/")]
+    pub static_files_dir: String,
+
+    /// Source string for database check entries
+    #[arg(long, env = "SOURCE")]
+    pub source: Option<String>,
+
+    /// Freeform location server string
+    #[arg(long, env = "SERVERLOCATION", default_value = "")]
+    pub server_location: String,
+
+    /// 2 letter country code for server location
+    #[arg(long, env = "SERVERCOUNTRYCODE", default_value = "")]
+    pub server_country_code: String,
+
+    /// User agent value for http requests
+    #[arg(long, env = "USERAGENT", default_value = "stream-check/0.1")]
+    pub useragent: String,
+
+    /// One of none,builtin,redis,memcached
+    #[arg(long, env = "CACHETYPE", value_enum, default_value_t = CacheType::None)]
+    pub cache_type: CacheType,
+
+    /// URL to access cache server
+    #[arg(long, env = "CACHEURL", default_value = "")]
+    pub cache_url: String,
+
+    /// Time to life for cache items
+    #[arg(long, env = "CACHETTL", default_value = "600secs")]
+    pub cache_ttl: String,
+
+    /// Max number of retries for station checks
+    #[arg(short = 'r', long, env = "RETRIES", default_value_t = 5)]
+    pub retries: u8,
+
+    /// Possible clicks from the same IP. IPs are removed after this timespan
+    #[arg(long, env = "CLICK_VALID_TIMEOUT", default_value = "1day")]
+    pub click_valid_timeout: String,
+
+    /// Broken streams are removed after this timespan, if they have never worked
+    #[arg(long, env = "BROKEN_STATIONS_NEVER_WORKING_TIMEOUT", default_value = "3days")]
+    pub broken_stations_never_working_timeout: String,
+
+    /// Broken streams are removed after this timespan
+    #[arg(long, env = "BROKEN_STATIONS_TIMEOUT", default_value = "5days")]
+    pub broken_stations_timeout: String,
+
+    /// Checks are removed after this timespan
+    #[arg(long, env = "CHECKS_TIMEOUT", default_value = "5days")]
+    pub checks_timeout: String,
+
+    /// Clicks are removed after this timespan
+    #[arg(long, env = "CLICKS_TIMEOUT", default_value = "5days")]
+    pub clicks_timeout: String,
+
+    /// Unused streaming servers are removed after this timespan
+    #[arg(long, env = "UNUSED_STREAMING_SERVER_TIMEOUT", default_value = "1day")]
+    pub unused_streaming_server_timeout: String,
+
+    /// Max recursive link check depth
+    #[arg(long, env = "MAX_DEPTH", default_value_t = 5)]
+    pub max_depth: u8,
+
+    /// TCP connect/read timeout
+    #[arg(long, env = "TCP_TIMEOUT", default_value = "10secs")]
+    pub tcp_timeout: String,
+
+    /// Database check pauses
+    #[arg(long, env = "PAUSE", default_value = "10secs")]
+    pub pause: String,
+
+    /// Batch size for station checks
+    #[arg(short = 'n', long, env = "STATIONS", default_value_t = 10)]
+    pub stations: u32,
+
+    /// Streams checked in parallel
+    #[arg(short = 'c', long, env = "CONCURRENCY", default_value_t = 1)]
+    pub concurrency: usize,
+
+    /// Chunk size for downloading changes
+    #[arg(long, env = "CHUNK_SIZE_CHANGES", default_value_t = 10000)]
+    pub chunk_size_changes: u64,
+
+    /// Chunk size for downloading checks
+    #[arg(long, env = "CHUNK_SIZE_CHECKS", default_value_t = 10000)]
+    pub chunk_size_checks: u64,
+
+    /// Chunk size for downloading clicks
+    #[arg(long, env = "CHUNK_SIZE_CLICKS", default_value_t = 10000)]
+    pub chunk_size_clicks: u64,
+
+    /// Keep only last x station history items
+    #[arg(long, env = "MAX_STATION_HISTORY", default_value_t = 10)]
+    pub max_station_history: u64,
+
+    /// Delete broken stations according to rules
+    #[arg(short = 'x', long, env = "DELETE", default_value_t = false)]
+    pub delete: bool,
+
+    /// Maximum stations that have the same url
+    #[arg(long, env = "MAX_DUPLICATES", default_value_t = 0)]
+    pub max_duplicates: usize,
+
+    /// Minimum (width or height) of favicons extracted
+    #[arg(long, env = "FAVICON_SIZE_MIN", default_value_t = 32)]
+    pub favicon_size_min: usize,
+
+    /// Maximum (width or height) of favicons extracted
+    #[arg(long, env = "FAVICON_SIZE_MAX", default_value_t = 256)]
+    pub favicon_size_max: usize,
+
+    /// Optimum size of favicons extracted
+    #[arg(long, env = "FAVICON_SIZE_OPTIMUM", default_value_t = 128)]
+    pub favicon_size_optimum: usize,
+
+    /// Enable station checks
+    #[arg(long, env = "ENABLE_CHECK", default_value_t = false)]
+    pub enable_check: bool,
+
+    /// Enable checking homepage for new icon
+    #[arg(long, env = "ENABLE_EXTRACT_FAVICON", default_value_t = false)]
+    pub enable_extract_favicon: bool,
+
+    /// Recheck existing favicons
+    #[arg(long, env = "RECHECK_EXISTING_FAVICON", default_value_t = false)]
+    pub recheck_existing_favicon: bool,
+
+    /// Enable server checks
+    #[arg(long, env = "ENABLE_SERVER_CHECK", default_value_t = false)]
+    pub server_info_check: bool,
+
+    /// Chunk size for server check
+    #[arg(long, env = "ENABLE_SERVER_CHECK_CHUNKSIZE", default_value_t = 100)]
+    pub server_info_check_chunksize: u32,
+
+    /// Directory for backups
+    #[arg(long, env = "BACKUP_DIR", default_value = "/var/backups/radiobrowser")]
+    pub backup_dir: String,
+
+    /// Max age of the youngest backup before creating a new one
+    #[arg(long, env = "BACKUP_MAX_AGE", default_value = "1day")]
+    pub backup_max_age: String,
+
+    /// Max count of backups before deleting oldest ones
+    #[arg(long, env = "BACKUP_KEEP_COUNT", default_value_t = 10)]
+    pub backup_keep_count: usize,
+
+    /// Default number of entries to return in an API request
+    #[arg(long, env = "API_DEFAULT_LIMIT", default_value_t = 100)]
+    pub api_default_limit: u64,
+
+    /// Absolute limit of entries to return in an API request, even if client wants more
+    #[arg(long, env = "API_MAX_LIMIT", default_value_t = 100000)]
+    pub api_max_limit: u64,
+}
+
+#[derive(Debug, Clone)]
+pub enum ConfigSubCommand {
+    None,
+    Migrate,
+    ResetHistory,
+    CleanHistory,
+    ManualBackup(String), // String contains the output directory path
 }
 
 #[derive(Debug, Clone)]
@@ -63,8 +370,9 @@ pub struct Config {
     pub cache_type: CacheType,
     pub cache_url: String,
     pub cache_ttl: Duration,
-    pub chunk_size_changes: usize,
-    pub chunk_size_checks: usize,
+    pub chunk_size_changes: u64,
+    pub chunk_size_checks: u64,
+    pub chunk_size_clicks: u64,
     pub max_duplicates: usize,
     pub check_servers: bool,
     pub check_servers_chunksize: u32,
@@ -81,14 +389,7 @@ pub struct Config {
     pub favicon_size_optimum: usize,
     pub refresh_config_interval: Duration,
     pub cleanup_interval: Duration,
+    pub api_default_limit: u64,
+    pub api_max_limit: u64,
     pub sub_command: ConfigSubCommand,
-}
-
-#[derive(Debug, Clone)]
-pub enum ConfigSubCommand {
-    None,
-    Migrate,
-    ResetHistory,
-    CleanHistory,
-    ManualBackup(String), // String contains the output directory path
 }

@@ -9,7 +9,7 @@ impl From<Row> for StationCheckItem {
     fn from(mut row: Row) -> Self {
         const ZERO: i32 = 0;
         StationCheckItem {
-            check_id:                      row.take("CheckID").unwrap(),
+            //check_id:                      row.take("CheckID").unwrap(),
             station_uuid:                  row.take("StationUuid").unwrap_or("".to_string()),
             check_uuid:                    row.take("CheckUuid").unwrap_or("".to_string()),
             source:                        row.take("Source").unwrap_or("".to_string()),
@@ -116,10 +116,10 @@ impl From<Row> for StationHistoryItem {
 impl From<Row> for StationClickItem {
     fn from(mut row: Row) -> Self {
         StationClickItem {
-            id:                        row.take("ClickID").unwrap(),
+            //id:                        row.take("ClickID").unwrap(),
             clickuuid:                 row.take("ClickUuid").unwrap(),
             stationuuid:               row.take("StationUuid").unwrap(),
-            ip:                        row.take_opt("IP").unwrap_or(Ok("".to_string())).unwrap_or("".to_string()),
+            //ip:                        row.take_opt("IP").unwrap_or(Ok("".to_string())).unwrap_or("".to_string()),
             clicktimestamp_iso8601:    row.take_opt("ClickTimestamp").transpose().ok().flatten().map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc)),
             clicktimestamp:            row.take_opt("ClickTimestampFormated").unwrap_or(Ok("".to_string())).unwrap_or("".to_string()),
         }

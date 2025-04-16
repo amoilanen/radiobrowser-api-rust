@@ -52,9 +52,9 @@ pub struct AllParameters {
     #[serde(rename = "co")]
     pub param_codec: Option<String>,
     #[serde(rename = "bi")]
-    pub param_bitrate_min: u32,
+    pub param_bitrate_min: u64,
     #[serde(rename = "ba")]
-    pub param_bitrate_max: u32,
+    pub param_bitrate_max: u64,
     #[serde(rename = "or")]
     pub param_order: String,
     #[serde(rename = "re")]
@@ -68,11 +68,11 @@ pub struct AllParameters {
     #[serde(rename = "hs")]
     pub param_is_https: Option<bool>,
     #[serde(rename = "of")]
-    pub param_offset: u32,
+    pub param_offset: u64,
     #[serde(rename = "li")]
-    pub param_limit: u32,
+    pub param_limit: u64,
     #[serde(rename = "se")]
-    pub param_seconds: u32,
+    pub param_seconds: u64,
     #[serde(rename = "up")]
     pub param_url: Option<String>,
     #[serde(rename = "ga")]

@@ -84,7 +84,7 @@ where
     let mut r: Vec<Uuid> = vec![];
     for result in rdr.deserialize() {
         let record: DataListItem = result?;
-        warn!("loaded record: {:?}", record);
+        trace!("loaded map record: {:?}", record);
         if !r.contains(&record.uuid) {
             r.push(record.uuid);
         } else {
@@ -108,7 +108,7 @@ where
     let mut r: HashMap<String, String> = HashMap::new();
     for result in rdr.deserialize() {
         let record: DataMappingItem = result?;
-        trace!("loaded record: {:?}", record);
+        trace!("loaded map record: {:?}", record);
         if !r.contains_key(&record.from) {
             r.insert(record.from, record.to);
         } else {

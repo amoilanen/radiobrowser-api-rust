@@ -152,9 +152,8 @@ chunk-size-changes = 10000
 chunk-size-checks = 10000
 ## On values > 0 autodelete stations with same urls, order by clickcount DESC
 # max-duplicates = 0
-## Mirror from server
-[pullservers]
-#[pullservers.alpha]
-#host = "http://nl1.api.radio-browser.info"
-#[pullservers.beta]
-#host = "http://de2.api.radio-browser.info"
+## Mirror from these servers (list of URLs)
+# mirror = [
+#   "http://nl1.api.radio-browser.info",
+#   "http://de2.api.radio-browser.info"
+# ]

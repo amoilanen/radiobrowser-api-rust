@@ -511,7 +511,7 @@ fn handle_cached_connection<A>(
         param_is_https: ppp.get_bool_opt("is_https")?,
         
         param_offset: ppp.get_number("offset", 0),
-        param_limit: ppp.get_number("limit", 999999),
+        param_limit: (ppp.get_number("limit", config.api_default_limit) as u64).min(config.api_max_limit),
     
         param_seconds: ppp.get_number("seconds", 0),
         param_url: ppp.get_string("url"),
@@ -657,7 +657,7 @@ fn do_api_calls<A>(all_params: AllParameters,
             "servers" => Ok((true,dns_resolve(format)?)),
             "stats" => Ok((true,encode_status(get_status(connection_new)?, format, &config.static_files_dir))),
             "checks" => Ok((true,StationCheck::get_response(connection_new.get_checks(None, all_params.param_last_checkuuid, all_params.param_seconds, false, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(),format)?)),
-            "clicks" => Ok((true,StationClick::get_response(connection_new.get_clicks(None, all_params.param_last_clickuuid, all_params.param_seconds)?.drain(..).map(|x|x.into()).collect(),format)?)),
+            "clicks" => Ok((true,StationClick::get_response(connection_new.get_clicks(None, all_params.param_last_clickuuid, all_params.param_seconds, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(),format)?)),
             "checksteps" => Ok((true,StationCheckStep::get_response(connection_new.select_station_check_steps_by_stations(&all_params.param_uuids)?.drain(..).map(|x|x.into()).collect(), format)?)),
             "add" => Ok((false,StationAddResult::from(connection_new.add_station_opt(all_params.param_name, all_params.param_url, all_params.param_homepage, all_params.param_favicon, all_params.param_countrycode, all_params.param_state, all_params.param_iso_3166_2, all_params.param_language, all_params.param_language_codes, all_params.param_tags, all_params.param_geo_lat, all_params.param_geo_long)).get_response(format)?)),
             "config" => Ok((true,ApiConfig::get_response(config.into(),format)?)),
@@ -709,7 +709,7 @@ fn do_api_calls<A>(all_params: AllParameters,
                 }
             },
             "checks" => Ok((true,StationCheck::get_response(connection_new.get_checks(Some(parameter.to_string()), all_params.param_last_checkuuid, all_params.param_seconds, true, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
-            "clicks" => Ok((true,StationClick::get_response(connection_new.get_clicks(Some(parameter.to_string()), all_params.param_last_clickuuid, all_params.param_seconds)?.drain(..).map(|x|x.into()).collect(), format)?)),
+            "clicks" => Ok((true,StationClick::get_response(connection_new.get_clicks(Some(parameter.to_string()), all_params.param_last_clickuuid, all_params.param_seconds, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
             _ => Ok((true,ApiResponse::NotFound)),
         }
     } else if items.len() == 5 {

@@ -108,6 +108,7 @@ where
                 &config.servers_pull,
                 config.chunk_size_changes,
                 config.chunk_size_checks,
+                config.chunk_size_clicks,
                 config.max_duplicates,
                 &mut list_deleted,
             );
