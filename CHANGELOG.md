@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.33] 2025-04-16
+### Added
+* API: limit for clicks
+
+### Changed
+* use u64 instead of u32 for API parameters
+* CONFIG: mirror is an array now
+
+### Fixed
+* Autobackup did not work sometimes because of NULL in database
+* DEB: create the backup dir correctly
+
 ## [0.7.32] 2025-04-15
 ### Added
 * BACKUP: Added automatic backup system for database

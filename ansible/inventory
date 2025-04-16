@@ -8,4 +8,4 @@ webserver=nginx
 # Email for SSL certificate
 email=admin@example.com
 # Version to install
-version=0.7.32
+version=0.7.33
