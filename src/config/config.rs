@@ -60,6 +60,13 @@ pub enum CliSubcommands {
         #[arg(short, long)]
         dir: Option<String>,
     },
+    
+    /// Import stations from JSON backup file(s)
+    Import {
+        /// Path to the backup file or directory containing backup files
+        #[arg(short, long)]
+        path: String,
+    },
 }
 
 #[derive(Args, Debug, Clone)]
@@ -328,6 +335,7 @@ pub enum ConfigSubCommand {
     ResetHistory,
     CleanHistory,
     ManualBackup(String), // String contains the output directory path
+    Import(String),      // String contains the import file/directory path
 }
 
 #[derive(Debug, Clone)]

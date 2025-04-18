@@ -317,6 +317,116 @@ impl MysqlConnection {
 }
 
 impl DbConnection for MysqlConnection {
+    fn add_station_from_import(&self, 
+        stationuuid: &str,
+        name: &str, 
+        url: &str, 
+        homepage: &str, 
+        favicon: &str, 
+        tags: &str, 
+        countrycode: &str, 
+        iso_3166_2: Option<&str>, 
+        languagecodes: Option<&str>, 
+        geo_lat: Option<f64>, 
+        geo_long: Option<f64>
+    ) -> Result<(), Box<dyn Error>> {
+        debug!("Adding station from import: {}", stationuuid);
+
+        // Check if station already exists
+        let existing_stations = self.get_station_by_uuid(stationuuid)?;
+        if !existing_stations.is_empty() {
+            debug!("Station already exists (UUID: {}), updating instead", stationuuid);
+            
+            // Create a change item and use existing function to update
+            let change = StationChangeItemNew {
+                stationuuid: stationuuid.to_string(),
+                changeuuid: Uuid::new_v4().to_string(),
+                name: name.to_string(),
+                url: url.to_string(),
+                homepage: homepage.to_string(),
+                favicon: favicon.to_string(),
+                countrycode: countrycode.to_string(),
+                state: String::new(),
+                language: String::new(),
+                languagecodes: languagecodes.map(ToString::to_string).unwrap_or_default(),
+                tags: tags.to_string(),
+                geo_lat,
+                geo_long,
+                iso_3166_2: iso_3166_2.map(ToString::to_string),
+                country: String::new(),
+                votes: 0,
+            };
+            
+            let changes = vec![change];
+            self.insert_station_by_change(&changes, "import")?;
+            return Ok(());
+        }
+        
+        // Station doesn't exist, insert it as new
+        let mut conn = self.pool.get_conn()?;
+        
+        // Create change UUID for the new station
+        let changeuuid = Uuid::new_v4().to_string();
+        
+        // Insert into StationHistory
+        {
+            let params = params! {
+                "stationuuid" => stationuuid,
+                "changeuuid" => &changeuuid,
+                "name" => name,
+                "url" => url,
+                "homepage" => homepage,
+                "favicon" => favicon,
+                "countrycode" => countrycode,
+                "languagecodes" => languagecodes,
+                "tags" => tags,
+                "iso_3166_2" => iso_3166_2,
+                "geo_lat" => geo_lat,
+                "geo_long" => geo_long,
+            };
+            
+            conn.exec_drop(
+                r"INSERT INTO StationHistory
+                (StationUuid, ChangeUuid, Name, Url, Homepage, Favicon, CountryCode, 
+                LanguageCodes, Tags, CountrySubdivisionCode, GeoLat, GeoLong)
+                VALUES
+                (:stationuuid, :changeuuid, :name, :url, :homepage, :favicon, :countrycode,
+                :languagecodes, :tags, :iso_3166_2, :geo_lat, :geo_long)",
+                params,
+            )?;
+        }
+        
+        // Insert into Station
+        {
+            let params = params! {
+                "stationuuid" => stationuuid,
+                "changeuuid" => &changeuuid,
+                "name" => name,
+                "url" => url,
+                "homepage" => homepage,
+                "favicon" => favicon,
+                "countrycode" => countrycode,
+                "languagecodes" => languagecodes,
+                "tags" => tags,
+                "iso_3166_2" => iso_3166_2,
+                "geo_lat" => geo_lat,
+                "geo_long" => geo_long,
+            };
+            
+            conn.exec_drop(
+                r"INSERT INTO Station
+                (StationUuid, ChangeUuid, Name, Url, Homepage, Favicon, CountryCode,
+                LanguageCodes, Tags, CountrySubdivisionCode, GeoLat, GeoLong)
+                VALUES
+                (:stationuuid, :changeuuid, :name, :url, :homepage, :favicon, :countrycode,
+                :languagecodes, :tags, :iso_3166_2, :geo_lat, :geo_long)",
+                params,
+            )?;
+        }
+        
+        debug!("Added new station from import: {}", stationuuid);
+        Ok(())
+    }
     fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>, mysql::Error> {
         let mut conn = self.pool.get_conn()?;
         let query = format!(

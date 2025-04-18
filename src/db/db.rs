@@ -118,4 +118,18 @@ pub trait DbConnection {
     fn get_streaming_servers_by_station_uuids(&self, uuids: Vec<String>, order: &str,reverse: bool,offset: u64,limit: u64) -> Result<Vec<DbStreamingServer>, Box<dyn Error>>;
     fn insert_streaming_servers(&mut self, items: Vec<DbStreamingServerNew>) -> Result<(), Box<dyn Error>>;
     fn update_streaming_servers(&mut self, items: Vec<DbStreamingServer>) -> Result<(), Box<dyn Error>>;
+    
+    fn add_station_from_import(&self, 
+        stationuuid: &str,
+        name: &str, 
+        url: &str, 
+        homepage: &str, 
+        favicon: &str, 
+        tags: &str, 
+        countrycode: &str, 
+        iso_3166_2: Option<&str>, 
+        languagecodes: Option<&str>, 
+        geo_lat: Option<f64>, 
+        geo_long: Option<f64>
+    ) -> Result<(), Box<dyn Error>>;
 }

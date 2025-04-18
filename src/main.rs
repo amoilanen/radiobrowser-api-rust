@@ -32,6 +32,7 @@ mod cleanup;
 mod cli;
 mod config;
 mod db;
+mod import;
 mod logger;
 mod pull;
 mod refresh;
@@ -266,6 +267,18 @@ fn mainloopitem(mut connection: MysqlConnection, config: Config) -> Result<(), B
             info!("Creating manual backup in directory: {}", backup_dir);
             let backup_path = backup::create_manual_backup(&connection, backup_dir)?;
             println!("Manual backup successfully created at: {}", backup_path.display());
+        }
+        ConfigSubCommand::Import(ref import_path) => {
+            info!("Importing stations from: {}", import_path);
+            match import::run_import(&connection, import_path) {
+                Ok(count) => {
+                    println!("Import completed successfully, imported {} stations", count);
+                }
+                Err(e) => {
+                    error!("Import failed: {}", e);
+                    return Err(e);
+                }
+            }
         }
         _ => {
             jobs(connection.clone());

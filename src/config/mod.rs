@@ -58,6 +58,9 @@ pub fn load_main_config() -> Result<(), Box<dyn Error>> {
                         });
                         config.sub_command = ConfigSubCommand::ManualBackup(backup_dir);
                     },
+                    config::CliSubcommands::Import { path } => {
+                        config.sub_command = ConfigSubCommand::Import(path.clone());
+                    },
                 }
             }
         }
