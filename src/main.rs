@@ -111,6 +111,7 @@ where
                 config.chunk_size_clicks,
                 config.max_duplicates,
                 &mut list_deleted,
+                config.enable_click_sync,
             );
             match result {
                 Ok(_) => {}

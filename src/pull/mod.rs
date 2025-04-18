@@ -29,10 +29,10 @@ fn add_default_request_headers(req: RequestBuilder) -> RequestBuilder {
     req.header(USER_AGENT, format!("{}/{}", pkg_name, pkg_version))
 }
 
-pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>) -> Result<(),Box<dyn Error>> where C: DbConnection + Clone {
+pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>, enable_click_sync: bool) -> Result<(),Box<dyn Error>> where C: DbConnection + Clone {
     let list_deleted_uuids = list_deleted.iter().map(|item| item.uuid.to_string()).collect();
     for server in mirrors.iter() {
-        let result = pull_server(client, pool.clone(), &server, chunk_size_changes, chunk_size_checks, chunk_size_clicks, &list_deleted_uuids);
+        let result = pull_server(client, pool.clone(), &server, chunk_size_changes, chunk_size_checks, chunk_size_clicks, &list_deleted_uuids, enable_click_sync);
         match result {
             Ok(_) => {
             },
@@ -184,7 +184,7 @@ fn pull_stations(client: &Client, server: &str, api_version: u32) -> Result<Vec<
     }
 }
 
-fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection {
+fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>, enable_click_sync: bool) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection {
     let insert_chunksize = 2000;
     let mut station_change_count = 0;
     let mut station_check_count = 0;
@@ -297,36 +297,40 @@ fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_c
         }
     }
 
-    loop {
-        let insert_chunksize = 5000;
-        let lastclickuuid = connection_new.get_pull_server_lastclickid(server)?;
-        let pulled_clicks = pull_clicks(client, server, api_version, lastclickuuid, chunk_size_clicks)?;
-        let pulled_clicks_len = pulled_clicks.len() as u64;
-        let mut local_station_click_count = 0;
+    if enable_click_sync {
+        loop {
+            let insert_chunksize = 5000;
+            let lastclickuuid = connection_new.get_pull_server_lastclickid(server)?;
+            let pulled_clicks = pull_clicks(client, server, api_version, lastclickuuid, chunk_size_clicks)?;
+            let pulled_clicks_len = pulled_clicks.len() as u64;
+            let mut local_station_click_count = 0;
 
-        trace!("Incremental clicks sync({})..", pulled_clicks.len());
-        let mut list_clicks_converted = vec![];
-        for click in pulled_clicks {
-            let clickuuid = click.clickuuid.clone();
-            let value: StationClickItemNew = click.into();
-            list_clicks_converted.push(value);
-            station_click_count = station_click_count + 1;
-            local_station_click_count = local_station_click_count + 1;
+            trace!("Incremental clicks sync({})..", pulled_clicks.len());
+            let mut list_clicks_converted = vec![];
+            for click in pulled_clicks {
+                let clickuuid = click.clickuuid.clone();
+                let value: StationClickItemNew = click.into();
+                list_clicks_converted.push(value);
+                station_click_count = station_click_count + 1;
+                local_station_click_count = local_station_click_count + 1;
 
-            if station_click_count % insert_chunksize == 0 || local_station_click_count == pulled_clicks_len {
-                trace!("Insert {} clicks..", list_clicks_converted.len());
-                connection_new.insert_clicks(&list_clicks_converted)?;
-                connection_new.set_pull_server_lastclickid(server, &clickuuid)?;
-                list_clicks_converted.clear();
+                if station_click_count % insert_chunksize == 0 || local_station_click_count == pulled_clicks_len {
+                    trace!("Insert {} clicks..", list_clicks_converted.len());
+                    connection_new.insert_clicks(&list_clicks_converted)?;
+                    connection_new.set_pull_server_lastclickid(server, &clickuuid)?;
+                    list_clicks_converted.clear();
+                }
+            }
+
+            if pulled_clicks_len < chunk_size_clicks {
+                // last chunk reached
+                break;
             }
         }
-
-        if pulled_clicks_len < chunk_size_clicks {
-            // last chunk reached
-            break;
-        }
+        connection_new.update_stations_clickcount()?;
+    } else {
+        trace!("Skipping click sync as it is disabled");
     }
-    connection_new.update_stations_clickcount()?;
 
     {
         // this section is bad, because it

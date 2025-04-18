@@ -158,6 +158,8 @@
 #chunk-size-clicks = 10000
 ## On values > 0 autodelete stations with same urls, order by clickcount DESC
 #max-duplicates = 0
+## Enable syncing of click information when pulling from other RadioBrowser servers
+#enable-click-sync = true
 ## Mirror from these servers (list of URLs)
 #mirror = [
 #  "http://nl1.api.radio-browser.info",

@@ -315,6 +315,10 @@ pub struct ConfigOptions {
     /// Absolute limit of entries to return in an API request, even if client wants more
     #[arg(long, env = "API_MAX_LIMIT", default_value_t = 100000)]
     pub api_max_limit: u64,
+    
+    /// Enable syncing of click information when pulling from other RadioBrowser servers
+    #[arg(long, env = "ENABLE_CLICK_SYNC", default_value_t = true, action = clap::ArgAction::Set)]
+    pub enable_click_sync: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -391,5 +395,6 @@ pub struct Config {
     pub cleanup_interval: Duration,
     pub api_default_limit: u64,
     pub api_max_limit: u64,
+    pub enable_click_sync: bool,
     pub sub_command: ConfigSubCommand,
 }
