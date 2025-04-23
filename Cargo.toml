@@ -21,6 +21,7 @@ handlebars = "6.3.2"
 hostname = "0.4.1"
 humantime = "2.2.0"
 icecast-stats = { version = "0.2.2" }
+include_dir = "0.7.3"
 log = "0.4.27"
 memcache = "0.18.0"
 mysql = { version = "26.0.0", features = ["chrono"] }

@@ -11,6 +11,7 @@ mod api_error;
 mod api_response;
 mod cache;
 mod all_params;
+mod swagger;
 
 //use std::thread::JoinHandle;
 //use rouille::Server;
@@ -462,6 +463,41 @@ fn handle_cached_connection<A>(
     };
     trace!("header_host: {:?}", header_host);
     trace!("base_url: {:?}", base_url);
+    
+    // Handle Swagger UI routes
+    if request.url().starts_with("/swagger") {
+        // Serve the Swagger UI
+        if request.url() == "/swagger" || request.url() == "/swagger/" {
+            // Redirect to index.html
+            return Ok(rouille::Response::redirect_302("/swagger/index.html"));
+        }
+        
+        let url_str = request.url();
+        let path = &url_str[9..];
+        if let Some(content) = swagger::get_swagger_ui_file(path, &config.static_files_dir) {
+            let content_type = match path.split('.').last() {
+                Some("html") => "text/html",
+                Some("css") => "text/css",
+                Some("js") => "application/javascript",
+                Some("png") => "image/png",
+                Some("json") => "application/json",
+                _ => "application/octet-stream",
+            };
+            
+            return Ok(rouille::Response::from_data(content_type, content));
+        }
+        
+        return Ok(rouille::Response::empty_404());
+    }
+    
+    // Handle OpenAPI specification
+    if request.url() == "/openapi.json" {
+        // Serve the OpenAPI specification
+        let version = env!("CARGO_PKG_VERSION");
+        let spec = swagger::generate_openapi_spec(&base_url, version);
+        return Ok(rouille::Response::json(&spec));
+    }
+    
     let content_type_raw: &str = request.header("Content-Type").unwrap_or("nothing");
     let content_type_arr: Vec<&str> = content_type_raw.split(";").collect();
     if content_type_arr.len() == 0{
