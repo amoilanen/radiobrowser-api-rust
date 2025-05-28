@@ -19,6 +19,8 @@ use std::collections::HashMap;
 use super::models::DbStationItemEditor;
 
 pub trait DbConnection {
+    // Simple ping method for health checks - executes lightweight query
+    fn ping(&self) -> Result<(), Box<dyn Error>>;
     fn get_station_count_broken(&self) -> Result<u64, Box<dyn Error>>;
     fn get_station_count_working(&self) -> Result<u64, Box<dyn Error>>;
     fn get_station_count_todo(&self, hours: u32) -> Result<u64, Box<dyn Error>>;

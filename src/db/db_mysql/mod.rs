@@ -317,6 +317,13 @@ impl MysqlConnection {
 }
 
 impl DbConnection for MysqlConnection {
+    // Simple ping method for health checks - executes SELECT 1 query
+    fn ping(&self) -> Result<(), Box<dyn Error>> {
+        let mut conn = self.pool.get_conn()?;
+        conn.query_drop("SELECT 1")?;
+        Ok(())
+    }
+
     fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>, mysql::Error> {
         let mut conn = self.pool.get_conn()?;
         let query = format!(

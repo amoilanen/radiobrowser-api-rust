@@ -621,6 +621,17 @@ fn do_api_calls<A>(all_params: AllParameters,
                     Ok((true, ApiResponse::Locked("Exporter not enabled!".to_string())))
                 }
             },
+            // Health check endpoint for Kubernetes HTTP probes  
+            // Uses lightweight SELECT 1 query to verify database connectivity
+            "health" => {
+                match connection_new.ping() {
+                    Ok(_) => Ok((false, ApiResponse::Text("OK".to_string()))),
+                    Err(err) => {
+                        error!("Health check failed - database ping error: {}", err);
+                        Ok((false, ApiResponse::ServerError("Database unavailable".to_string())))
+                    }
+                }
+            },
             "favicon.ico" => Ok((true,send_file(&format!("{}/{}",config.static_files_dir,"favicon.ico"), "image/png"))),
             "robots.txt" => Ok((true,send_file(&format!("{}/{}",config.static_files_dir,"robots.txt"), "text/plain"))),
             "main.css" => Ok((true,send_file(&format!("{}/{}",config.static_files_dir,"main.css"),"text/css"))),
