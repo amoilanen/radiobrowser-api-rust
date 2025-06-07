@@ -123,6 +123,7 @@ impl<'a> Migrations<'a> {
     pub fn migrations_needed(
         &self,
     ) -> Result<bool, Box<dyn std::error::Error>> {
+        trace!("Checking if migrations_needed()");
         self.ensure_tables()?;
 
         let migrations_applied = self.get_applied_migrations()?;
@@ -135,19 +136,21 @@ impl<'a> Migrations<'a> {
                 }
             }
             if !found {
+                debug!("Migration '{}' not found", wanted.name);
                 return Ok(true);
             }
         }
 
         // unapply all migrations, that are not in wanted
-        for wanted in migrations_applied.iter().rev() {
+        for applied in migrations_applied.iter().rev() {
             let mut found = false;
             for applied in self.migrations_wanted.iter() {
-                if applied.name == wanted.name {
+                if applied.name == applied.name {
                     found = true;
                 }
             }
             if !found {
+                debug!("Unwanted migration '{}' found", applied.name);
                 return Ok(true);
             }
         }

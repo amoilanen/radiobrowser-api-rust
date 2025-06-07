@@ -217,9 +217,9 @@ fn mainloopitem(mut connection: MysqlConnection, config: Config) -> Result<(), B
     trace!("mainloopitem()");
     if config.no_migrations {
         if connection.migrations_needed()? {
-            debug!("Migrations are not allowed but not needed.");
-        } else {
             panic!("Migrations are needed but not allowed by parameter!");
+        } else {
+            debug!("Migrations are not allowed but not needed.");
         }
     } else {
         connection.do_migrations(
