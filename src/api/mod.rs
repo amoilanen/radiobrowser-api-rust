@@ -632,6 +632,9 @@ fn do_api_calls<A>(all_params: AllParameters,
                     }
                 }
             },
+            "ping" => {
+                Ok((false, ApiResponse::Text("OK".to_string())))
+            },
             "favicon.ico" => Ok((true,send_file(&format!("{}/{}",config.static_files_dir,"favicon.ico"), "image/png"))),
             "robots.txt" => Ok((true,send_file(&format!("{}/{}",config.static_files_dir,"robots.txt"), "text/plain"))),
             "main.css" => Ok((true,send_file(&format!("{}/{}",config.static_files_dir,"main.css"),"text/css"))),
