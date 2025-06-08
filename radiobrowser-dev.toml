@@ -3,7 +3,7 @@
 ## Directory for static and template files
 static-files-dir = "./static"
 ## Log file path
-log-dir = "./"
+log-dir = ""
 ## Log level 0(ERROR)-4(TRACE)
 log-level = 3
 ## Log in JSON format
