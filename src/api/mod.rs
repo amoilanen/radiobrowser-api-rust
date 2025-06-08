@@ -405,9 +405,13 @@ fn handle_connection<A>(
         }
 
         let line = format!(r#"{} {},{:09} - [{}] "{} {}" {} {} "{}" "{}""#, remote_ip, elap.as_secs(), elap.subsec_nanos(), now, req.method(), req.raw_url(), resp.status_code, 0, referer, user_agent);
-        debug!("{}", line);
-        let log_file = format!("{}/access.log",log_dir);
-        log_to_file(&log_file, &line);
+        if log_dir.trim().is_empty() {
+            eprintln!("{}", line);
+        } else {
+            debug!("{}", line);
+            let log_file = format!("{}/access.log",log_dir);
+            log_to_file(&log_file, &line);
+        }
     };
     let log_err = |req: &Request, elap: std::time::Duration| {
         let cleaned_url = clean_url(req.raw_url());
@@ -421,9 +425,13 @@ fn handle_connection<A>(
         }
 
         let line = format!(r#"{} {},{:09} - [{}] "{} {}" {}"#, remote_ip, elap.as_secs(), elap.subsec_nanos(), now, req.method(), req.raw_url(), 500);
-        error!("{}", line);
-        let log_file = format!("{}/access.log", log_dir);
-        log_to_file(&log_file, &line);
+        if log_dir.trim().is_empty() {
+            println!("{}", line);
+        } else {
+            error!("{}", line);
+            let log_file = format!("{}/access.log", log_dir);
+            log_to_file(&log_file, &line);
+        }
     };
     rouille::log_custom(request, log_ok, log_err, || {
         let timer = registry.timer.with_label_values(&[request.method()]).start_timer();

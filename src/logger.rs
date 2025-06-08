@@ -13,8 +13,6 @@ struct StructuredLog {
 pub fn setup_logger(verbosity: usize, log_dir: &str, json: bool) -> Result<(), fern::InitError> {
     let mut base_config = fern::Dispatch::new();
 
-    let log_file_path = format!("{}/main.log", log_dir);
-
     base_config = match verbosity {
         0 => base_config
             .level(log::LevelFilter::Error)
@@ -40,34 +38,38 @@ pub fn setup_logger(verbosity: usize, log_dir: &str, json: bool) -> Result<(), f
         .debug(Color::White)
         .trace(Color::BrightBlack);
 
-    let file_config = fern::Dispatch::new()
-        .format(move |out, message, record| {
-            if json {
-                let line = StructuredLog {
-                    timestamp: chrono::Utc::now()
-                        .format("%Y-%m-%dT%H:%M:%S,%f")
-                        .to_string(),
-                    level: record.level().to_string(),
-                    target: record.target().to_string(),
-                    message: message.to_string(),
-                };
-                let line_str = serde_json::to_string(&line);
-                match line_str {
-                    Ok(line_str) => out.finish(format_args!("{}", line_str)),
-                    Err(err) => out.finish(format_args!("Unable to encode log to JSON: {}", err)),
+    if !log_dir.trim().is_empty() {
+        let log_file_path = format!("{}/main.log", log_dir);
+        let file_config = fern::Dispatch::new()
+            .format(move |out, message, record| {
+                if json {
+                    let line = StructuredLog {
+                        timestamp: chrono::Utc::now()
+                            .format("%Y-%m-%dT%H:%M:%S,%f")
+                            .to_string(),
+                        level: record.level().to_string(),
+                        target: record.target().to_string(),
+                        message: message.to_string(),
+                    };
+                    let line_str = serde_json::to_string(&line);
+                    match line_str {
+                        Ok(line_str) => out.finish(format_args!("{}", line_str)),
+                        Err(err) => out.finish(format_args!("Unable to encode log to JSON: {}", err)),
+                    }
+                } else {
+                    out.finish(format_args!(
+                        "{} {} {} {}",
+                        chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S,%f"),
+                        record.level(),
+                        record.target(),
+                        message
+                    ))
                 }
-            } else {
-                out.finish(format_args!(
-                    "{} {} {} {}",
-                    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S,%f"),
-                    record.level(),
-                    record.target(),
-                    message
-                ))
-            }
-        })
-        .level(log::LevelFilter::Debug)
-        .chain(fern::log_file(log_file_path)?);
+            })
+            .level(log::LevelFilter::Debug)
+            .chain(fern::log_file(log_file_path)?);
+        base_config = base_config.chain(file_config);
+    }
 
     let stdout_config = fern::Dispatch::new()
         .format(move |out, message, record| {
@@ -98,7 +100,6 @@ pub fn setup_logger(verbosity: usize, log_dir: &str, json: bool) -> Result<(), f
         .chain(io::stdout());
 
     base_config
-        .chain(file_config)
         .chain(stdout_config)
         .apply()?;
     Ok(())

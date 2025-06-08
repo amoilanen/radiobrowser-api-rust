@@ -3,7 +3,7 @@
 ## Directory for static and template files
 static-files-dir = "./static"
 ## Log file path
-log-dir = "./"
+log-dir = ""
 ## Log level 0(ERROR)-4(TRACE)
 log-level = 3
 ## Log in JSON format
@@ -146,8 +146,8 @@ chunk-size-checks = 10000
 # max-duplicates = 0
 ## Mirror from server
 [pullservers]
-[pullservers.alpha]
-host = "http://nl1.api.radio-browser.info"
+#[pullservers.alpha]
+#host = "http://nl1.api.radio-browser.info"
 #[pullservers.beta]
 #host = "http://de1.api.radio-browser.info"
 #[pullservers.gamma]
