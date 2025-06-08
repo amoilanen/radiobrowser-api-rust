@@ -317,6 +317,13 @@ impl MysqlConnection {
 }
 
 impl DbConnection for MysqlConnection {
+    // Simple ping method for health checks - executes SELECT 1 query
+    fn ping(&self) -> Result<(), Box<dyn Error>> {
+        let mut conn = self.pool.get_conn()?;
+        conn.query_drop("SELECT 1")?;
+        Ok(())
+    }
+
     fn get_stations_uuid_order_by_changes(&mut self, min_change_count: u32) -> Result<Vec<String>, Box<dyn Error>> {
         let query = format!(r#"SELECT StationUuid, COUNT(*) AS change_count FROM StationHistory GROUP BY StationUuid HAVING change_count > {} ORDER BY change_count DESC"#, min_change_count);
         let mut conn = self.pool.get_conn()?;
