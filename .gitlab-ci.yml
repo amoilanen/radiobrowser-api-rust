@@ -50,6 +50,20 @@ build:deb:
           - "24.04"
           - "24.10"
 
+build:docker-debug:
+  image: docker:latest
+  stage: build
+  rules:
+    - if: '! $CI_COMMIT_TAG'
+  services:
+    - docker:dind
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+    - docker login -u "${DOCKER_HUB_USERNAME}" -p "${DOCKER_HUB_TOKEN}"
+  script:
+    - docker buildx create --use
+    - docker buildx build --pull --push --build-arg RUST_VERSION=${RUST_VERSION} -t "$CI_REGISTRY_IMAGE:${CI_COMMIT_REF_SLUG}" -t "$CI_REGISTRY_IMAGE:latest" --platform linux/arm64/v8,linux/amd64 . 
+
 build:docker:
   image: docker:latest
   stage: build
@@ -61,15 +75,8 @@ build:docker:
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
     - docker login -u "${DOCKER_HUB_USERNAME}" -p "${DOCKER_HUB_TOKEN}"
   script:
-    - docker build --pull --build-arg RUST_VERSION=${RUST_VERSION} -t "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG}" .
-    - docker tag "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG}" "$CI_REGISTRY_IMAGE:latest"
-    - docker push "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG}"
-    - docker push "$CI_REGISTRY_IMAGE:latest"
-    - docker login -u "${DOCKER_HUB_USERNAME}" -p "${DOCKER_HUB_TOKEN}"
-    - docker tag "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG}" "${DOCKER_HUB_IMAGE}:${CI_COMMIT_TAG}"
-    - docker tag "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG}" "${DOCKER_HUB_IMAGE}:latest"
-    - docker push "${DOCKER_HUB_IMAGE}:${CI_COMMIT_TAG}"
-    - docker push "${DOCKER_HUB_IMAGE}:latest"
+    - docker buildx create --use
+    - docker buildx build --pull --push --build-arg RUST_VERSION=${RUST_VERSION} -t "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG}" -t "$CI_REGISTRY_IMAGE:latest" -t "${DOCKER_HUB_IMAGE}:${CI_COMMIT_TAG}" -t "${DOCKER_HUB_IMAGE}:latest" --platform linux/arm64/v8,linux/amd64 . 
 
 upload:
   stage: upload
