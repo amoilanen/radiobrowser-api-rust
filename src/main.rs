@@ -331,6 +331,7 @@ fn mainloop() -> Result<(), Box<dyn Error>> {
             Err(e) => {
                 error!("DB connection error: {}", e);
                 thread::sleep(time::Duration::from_millis(1000));
+                std::process::exit(1);
             }
         }
     }
