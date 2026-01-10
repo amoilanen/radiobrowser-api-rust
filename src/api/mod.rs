@@ -83,7 +83,7 @@ fn get_only_first_item(mut stations: Vec<DbStationItem>) -> Option<DbStationItem
 
 fn dns_resolve(format : &str) -> Result<ApiResponse, Box<dyn Error>> {
     let hostname = "all.api.radio-browser.info";
-    let ips: Vec<std::net::IpAddr> = lookup_host(hostname)?;
+    let ips: Vec<std::net::IpAddr> = lookup_host(hostname)?.collect();
     let mut list: Vec<ServerEntry> = Vec::new();
     for ip in ips {
         let ip_str : String = format!("{}",ip);
