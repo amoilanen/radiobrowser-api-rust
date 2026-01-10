@@ -29,7 +29,7 @@ build:deb:
   rules:
     - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(\-\w{2,8})?$/'
   script:
-    - apt-get update && apt-get install -y build-essential curl pkgconf libssl-dev
+    - apt-get update && apt-get upgrade && apt-get install -y build-essential curl pkgconf libssl-dev
     - curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain ${RUST_VERSION}
     - |
       rustc --version && cargo --version
