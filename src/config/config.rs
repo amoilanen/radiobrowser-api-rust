@@ -319,6 +319,10 @@ pub struct ConfigOptions {
     /// Enable syncing of click information when pulling from other RadioBrowser servers
     #[arg(long, env = "ENABLE_CLICK_SYNC", default_value_t = true, action = clap::ArgAction::Set)]
     pub enable_click_sync: bool,
+
+    /// Enable syncing of check information when pulling from other RadioBrowser servers
+    #[arg(long, env = "ENABLE_CHECK_SYNC", default_value_t = true, action = clap::ArgAction::Set)]
+    pub enable_check_sync: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -396,5 +400,6 @@ pub struct Config {
     pub api_default_limit: u64,
     pub api_max_limit: u64,
     pub enable_click_sync: bool,
+    pub enable_check_sync: bool,
     pub sub_command: ConfigSubCommand,
 }

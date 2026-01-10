@@ -263,6 +263,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         api_default_limit: options.api_default_limit,
         api_max_limit: options.api_max_limit,
         enable_click_sync: options.enable_click_sync,
+        enable_check_sync: options.enable_check_sync,
         sub_command: ConfigSubCommand::None,
     };
     
@@ -332,6 +333,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> Result<
     update_config_bool(&toml_config, "enable-extract-favicon", &mut config.enable_extract_favicon)?;
     update_config_bool(&toml_config, "recheck-existing-favicon", &mut config.recheck_existing_favicon)?;
     update_config_bool(&toml_config, "enable-click-sync", &mut config.enable_click_sync)?;
+    update_config_bool(&toml_config, "enable-check-sync", &mut config.enable_check_sync)?;
     
     // Durations
     update_config_duration(&toml_config, "update-caches-interval", &mut config.update_caches_interval)?;

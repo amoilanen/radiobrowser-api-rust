@@ -29,10 +29,10 @@ fn add_default_request_headers(req: RequestBuilder) -> RequestBuilder {
     req.header(USER_AGENT, format!("{}/{}", pkg_name, pkg_version))
 }
 
-pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>, enable_click_sync: bool) -> Result<(),Box<dyn Error>> where C: DbConnection + Clone {
+pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>, enable_check_sync: bool, enable_click_sync: bool) -> Result<(),Box<dyn Error>> where C: DbConnection + Clone {
     let list_deleted_uuids = list_deleted.iter().map(|item| item.uuid.to_string()).collect();
     for server in mirrors.iter() {
-        let result = pull_server(client, pool.clone(), &server, chunk_size_changes, chunk_size_checks, chunk_size_clicks, &list_deleted_uuids, enable_click_sync);
+        let result = pull_server(client, pool.clone(), &server, chunk_size_changes, chunk_size_checks, chunk_size_clicks, &list_deleted_uuids, enable_check_sync, enable_click_sync);
         match result {
             Ok(_) => {
             },
@@ -184,7 +184,7 @@ fn pull_stations(client: &Client, server: &str, api_version: u32) -> Result<Vec<
     }
 }
 
-fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>, enable_click_sync: bool) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection {
+fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>, enable_check_sync: bool, enable_click_sync: bool) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection {
     let insert_chunksize = 2000;
     let mut station_change_count = 0;
     let mut station_check_count = 0;
@@ -215,85 +215,87 @@ fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_c
         }
     }
 
-    loop {
-        let lastcheckid = connection_new.get_pull_server_lastcheckid(server)?;
-        let mut pulled_checks = pull_checks(client, server, api_version, lastcheckid, chunk_size_checks)?;
-        let pulled_checks_len = pulled_checks.len() as u64;
+    if enable_check_sync {
+        loop {
+            let lastcheckid = connection_new.get_pull_server_lastcheckid(server)?;
+            let mut pulled_checks = pull_checks(client, server, api_version, lastcheckid, chunk_size_checks)?;
+            let pulled_checks_len = pulled_checks.len() as u64;
 
-        trace!("Incremental checks sync ({})..", pulled_checks_len);
-        let list_checks_converted: Vec<StationCheckItemNew> = pulled_checks.drain(..).map(|item| item.into()).collect();
-        station_check_count = station_check_count + list_checks_converted.len();
+            trace!("Incremental checks sync ({})..", pulled_checks_len);
+            let list_checks_converted: Vec<StationCheckItemNew> = pulled_checks.drain(..).map(|item| item.into()).collect();
+            station_check_count = station_check_count + list_checks_converted.len();
 
-        for chunk in list_checks_converted.chunks(insert_chunksize) {
-            trace!("Insert {} checks..", chunk.len());
-            let (_ignored_uuids_check_existing, checks_ignored_station_missing, inserted) = connection_new.insert_checks(chunk.to_vec())?;
-            trace!("Inserted checks ({})..", inserted.len());
-
-            let last = chunk.last();
-            connection_new.update_station_with_check_data(&inserted, false)?;
-            if let Some(last) = last {
-                let checkuuid = &last.checkuuid;
-                if let Some(checkuuid) = checkuuid {
-                    connection_new.set_pull_server_lastcheckid(server, &checkuuid)?;
-                }
-            }
-
-            // try to fetch stations from remote if they are not in local database
-            if checks_ignored_station_missing.len() > 0 {
-                warn!("Pulling stations for {} checks missing from local database", checks_ignored_station_missing.len());
-                station_missing_count += checks_ignored_station_missing.len();
-                let mut station_uuids_to_pull: Vec<&String> = checks_ignored_station_missing
-                    .iter()
-                    .filter(|check| {
-                        if !check.check_ok {
-                            trace!("Filtered check for broken station {}", check.station_uuid);
-                        }
-                        check.check_ok
-                    })
-                    .filter(|check| {
-                        if !ignore_station_uuids.contains(&check.station_uuid) {
-                            true
-                        }else{
-                            debug!("Ignored pulling station uuid (duplicate) {}", check.station_uuid);
-                            false
-                        }
-                    })
-                    .map(|check| &check.station_uuid)
-                    .collect();
-                station_uuids_to_pull.sort();
-                let uuids_before_dedup = station_uuids_to_pull.len();
-                station_uuids_to_pull.dedup();
-                let uuids_after_dedup = station_uuids_to_pull.len();
-                trace!("Dedup pulled station list removed {} stations", uuids_before_dedup - uuids_after_dedup);
-                trace!("Pulling {} stations missing from local database", station_uuids_to_pull.len());
-                let changes: Vec<StationChangeItemNew> = station_uuids_to_pull
-                    .drain(..)
-                    .map(|station_uuid| {
-                        let result = pull_stations_history(client, server, api_version, station_uuid);
-                        match result {
-                            Ok(r) => Ok(r),
-                            Err(e) => {
-                                error!("Error on pulling history for station '{}': {}", station_uuid, e);
-                                Err(e)
-                            }
-                        }
-                    })
-                    .filter(|items| items.is_ok())
-                    .flat_map(|items| items.unwrap())
-                    .map(|change| change.into())
-                    .collect();
-                
-                trace!("Inserting missing stations ({})..", changes.len());
-                if changes.len() > 0 {
-                    connection_new.insert_station_by_change(&changes, "PULL")?;
-                }
-                trace!("Insert checks ({})..", checks_ignored_station_missing.len());
-                let (_ignored_uuids_check_existing, _ignored_uuids_station_missing, inserted) = connection_new.insert_checks(checks_ignored_station_missing)?;
+            for chunk in list_checks_converted.chunks(insert_chunksize) {
+                trace!("Insert {} checks..", chunk.len());
+                let (_ignored_uuids_check_existing, checks_ignored_station_missing, inserted) = connection_new.insert_checks(chunk.to_vec())?;
                 trace!("Inserted checks ({})..", inserted.len());
+
+                let last = chunk.last();
+                connection_new.update_station_with_check_data(&inserted, false)?;
+                if let Some(last) = last {
+                    let checkuuid = &last.checkuuid;
+                    if let Some(checkuuid) = checkuuid {
+                        connection_new.set_pull_server_lastcheckid(server, &checkuuid)?;
+                    }
+                }
+
+                // try to fetch stations from remote if they are not in local database
+                if checks_ignored_station_missing.len() > 0 {
+                    warn!("Pulling stations for {} checks missing from local database", checks_ignored_station_missing.len());
+                    station_missing_count += checks_ignored_station_missing.len();
+                    let mut station_uuids_to_pull: Vec<&String> = checks_ignored_station_missing
+                        .iter()
+                        .filter(|check| {
+                            if !check.check_ok {
+                                trace!("Filtered check for broken station {}", check.station_uuid);
+                            }
+                            check.check_ok
+                        })
+                        .filter(|check| {
+                            if !ignore_station_uuids.contains(&check.station_uuid) {
+                                true
+                            }else{
+                                debug!("Ignored pulling station uuid (duplicate) {}", check.station_uuid);
+                                false
+                            }
+                        })
+                        .map(|check| &check.station_uuid)
+                        .collect();
+                    station_uuids_to_pull.sort();
+                    let uuids_before_dedup = station_uuids_to_pull.len();
+                    station_uuids_to_pull.dedup();
+                    let uuids_after_dedup = station_uuids_to_pull.len();
+                    trace!("Dedup pulled station list removed {} stations", uuids_before_dedup - uuids_after_dedup);
+                    trace!("Pulling {} stations missing from local database", station_uuids_to_pull.len());
+                    let changes: Vec<StationChangeItemNew> = station_uuids_to_pull
+                        .drain(..)
+                        .map(|station_uuid| {
+                            let result = pull_stations_history(client, server, api_version, station_uuid);
+                            match result {
+                                Ok(r) => Ok(r),
+                                Err(e) => {
+                                    error!("Error on pulling history for station '{}': {}", station_uuid, e);
+                                    Err(e)
+                                }
+                            }
+                        })
+                        .filter(|items| items.is_ok())
+                        .flat_map(|items| items.unwrap())
+                        .map(|change| change.into())
+                        .collect();
+                    
+                    trace!("Inserting missing stations ({})..", changes.len());
+                    if changes.len() > 0 {
+                        connection_new.insert_station_by_change(&changes, "PULL")?;
+                    }
+                    trace!("Insert checks ({})..", checks_ignored_station_missing.len());
+                    let (_ignored_uuids_check_existing, _ignored_uuids_station_missing, inserted) = connection_new.insert_checks(checks_ignored_station_missing)?;
+                    trace!("Inserted checks ({})..", inserted.len());
+                }
             }
-        }
-        if pulled_checks_len < chunk_size_checks {
-            break;
+            if pulled_checks_len < chunk_size_checks {
+                break;
+            }
         }
     }
 
