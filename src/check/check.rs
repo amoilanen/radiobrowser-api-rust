@@ -9,8 +9,7 @@ use crate::db::models::StationCheckItemNew;
 use crate::db::models::StationCheckStepItemNew;
 use crate::db::DbConnection;
 use av_stream_info_rust;
-use av_stream_info_rust::StreamCheckResult;
-use av_stream_info_rust::UrlType;
+use av_stream_info_rust::StreamResult;
 use rayon::prelude::*;
 use reqwest::blocking::Client;
 use std;
@@ -33,70 +32,37 @@ pub struct StationOldNew {
 fn flatten_check_result(
     stationuuid: String,
     checkuuid: String,
-    result: StreamCheckResult,
+    result: StreamResult,
     parent: Option<String>,
     source: &str,
     timing_ms: u128,
 ) -> (Vec<StationCheckStepItemNew>, Option<StationCheckItemNew>) {
     let mut list = vec![];
     let url = result.url().to_string();
+    let logs = result.log().join("\n");
     let mut found_working: Option<StationCheckItemNew> = None;
-    match result.info {
-        Ok(info) => {
-            match info {
-                UrlType::Stream(info) => {
-                    found_working = Some(StationCheckItemNew::working(
-                        stationuuid.clone(),
-                        checkuuid.to_string(),
-                        source.to_string(),
-                        timing_ms,
-                        url.to_string(),
-                        info,
-                    ));
-                    let new_item = StationCheckStepItemNew {
-                        stepuuid: Uuid::new_v4().as_hyphenated().to_string(),
-                        parent_stepuuid: parent,
-                        checkuuid,
-                        stationuuid,
-                        url,
-                        urltype: Some("STREAM".to_string()),
-                        error: None,
-                    };
-                    list.push(new_item);
-                }
-                /*
-                UrlType::Playlist(playlist) => {
-                    let stepuuid = Uuid::new_v4().as_hyphenated().to_string();
-                    let new_item = StationCheckStepItemNew {
-                        stepuuid: stepuuid.clone(),
-                        parent_stepuuid: parent,
-                        checkuuid: checkuuid.clone(),
-                        stationuuid: checkuuid.clone(),
-                        url,
-                        urltype: Some("PLAYLIST".to_string()),
-                        error: None,
-                    };
-                    list.push(new_item);
-                    for playlist_item in playlist {
-                        let (ret_list, ret_found) = flatten_check_result(
-                            stationuuid.clone(),
-                            checkuuid.clone(),
-                            playlist_item,
-                            Some(stepuuid.clone()),
-                            source,
-                            timing_ms,
-                        );
-                        list.extend(ret_list);
-                        if ret_found.is_some() {
-                            found_working = ret_found;
-                        }
-                    }
-                }
-                */,
-                _ => {}
+    match result.info() {
+        Some(info) => {
+            found_working = Some(StationCheckItemNew::working(
+                stationuuid.clone(),
+                checkuuid.to_string(),
+                source.to_string(),
+                timing_ms,
+                url.to_string(),
+                info.clone(),
+            ));
+            let new_item = StationCheckStepItemNew {
+                stepuuid: Uuid::new_v4().as_hyphenated().to_string(),
+                parent_stepuuid: parent,
+                checkuuid,
+                stationuuid,
+                url,
+                urltype: Some("STREAM".to_string()),
+                error: None,
             };
+            list.push(new_item);
         }
-        Err(err) => {
+        None => {
             let new_item = StationCheckStepItemNew {
                 stepuuid: Uuid::new_v4().as_hyphenated().to_string(),
                 parent_stepuuid: parent,
@@ -104,7 +70,7 @@ fn flatten_check_result(
                 stationuuid,
                 url,
                 urltype: None,
-                error: Some(err.to_string()),
+                error: Some(logs),
             };
             list.push(new_item);
         }
@@ -122,7 +88,8 @@ fn dbcheck_internal(
     let checkuuid = Uuid::new_v4().as_hyphenated().to_string();
     let now = Instant::now();
     trace!("Check started: {} - {}", diff.new.stationuuid, diff.new.name);
-    let checks: StreamCheckResult = av_stream_info_rust::check_tree(&diff.new.url, timeout as u32, max_depth, retries);
+    //let checks: StreamCheckResult = av_stream_info_rust::check_tree(&diff.new.url, timeout as u32, max_depth, retries);
+    let checks = av_stream_info_rust::check(&diff.new.url, timeout as u32, max_depth, retries);
         
     let timing_ms = now.elapsed().as_millis();
     let (steps, check) = flatten_check_result(
