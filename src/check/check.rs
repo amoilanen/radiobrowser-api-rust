@@ -81,6 +81,7 @@ fn flatten_check_result(
 fn dbcheck_internal(
     diff: DiffCalc<DbStationItem>,
     source: &str,
+    check_user_agent: &str,
     timeout: u64,
     max_depth: u8,
     retries: u8,
@@ -89,7 +90,7 @@ fn dbcheck_internal(
     let now = Instant::now();
     trace!("Check started: {} - {}", diff.new.stationuuid, diff.new.name);
     //let checks: StreamCheckResult = av_stream_info_rust::check_tree(&diff.new.url, timeout as u32, max_depth, retries);
-    let checks = av_stream_info_rust::check(&diff.new.url, timeout as u32, max_depth, retries);
+    let checks = av_stream_info_rust::check(&diff.new.url, timeout as u32, check_user_agent, max_depth, retries);
         
     let timing_ms = now.elapsed().as_millis();
     let (steps, check) = flatten_check_result(
@@ -127,6 +128,7 @@ fn dbcheck_internal(
 pub fn dbcheck<C>(
     mut conn: C,
     source: &str,
+    check_user_agent: &str,
     concurrency: usize,
     stations_count: u32,
     timeout: u64,
@@ -205,7 +207,7 @@ where
         stations
             .into_par_iter()
             .map(|station| DiffCalc::new(station))
-            .map(|diff| dbcheck_internal(diff, source, timeout, max_depth, retries))
+            .map(|diff| dbcheck_internal(diff, source, check_user_agent, timeout, max_depth, retries))
             .map(|mut diff| {
                 if diff.check.metainfo_overrides_database {
                     debug!("override station: uuid='{}'", diff.station.new.stationuuid);

@@ -165,6 +165,7 @@ where
             let result = check::dbcheck(
                 conn.clone(),
                 &config.source,
+                &config.useragent,
                 config.concurrency,
                 config.check_stations,
                 config.tcp_timeout.as_secs(),
