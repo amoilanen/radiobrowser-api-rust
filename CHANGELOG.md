@@ -6,6 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.36] 2026-01-12
+### Fixed
+* useragent config settings works now for av checks
+
+## [0.7.35] 2026-01-11
+### Changed
+* Upgraded AV check library
+* Default prefix for prometheus metrics
+
+## [0.7.34] 2026-01-10
+### Added
+* CONFIG: enable-check-sync
+
+### Changed
+* Upgraded deps
+
+### Removed
+* BUILD: ubuntu 20.04 deb is not supported anymore
+
 ## [0.7.33] 2025-04-16
 ### Added
 * API: limit for clicks
