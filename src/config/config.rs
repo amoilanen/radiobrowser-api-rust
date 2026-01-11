@@ -117,7 +117,7 @@ pub struct ConfigOptions {
     pub prometheus_exporter: bool,
 
     /// Prefix for all exported values on /metrics
-    #[arg(long, env = "PROMETHEUS_EXPORTER_PREFIX", default_value = "radio_browser_")]
+    #[arg(long, env = "PROMETHEUS_EXPORTER_PREFIX", default_value = "radio_browser")]
     pub prometheus_exporter_prefix: String,
 
     /// Concurrent threads used by socket
