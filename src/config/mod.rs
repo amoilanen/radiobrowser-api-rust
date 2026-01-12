@@ -49,6 +49,9 @@ pub fn load_main_config() -> Result<(), Box<dyn Error>> {
                     config::CliSubcommands::Migrate => {
                         config.sub_command = ConfigSubCommand::Migrate;
                     },
+                    config::CliSubcommands::API => {
+                        config.sub_command = ConfigSubCommand::API;
+                    },
                     config::CliSubcommands::Backup { dir } => {
                         let backup_dir = dir.clone().unwrap_or_else(|| {
                             match std::env::current_dir() {

@@ -54,7 +54,7 @@ impl Display for MainError {
 
 impl Error for MainError {}
 
-fn jobs<C: 'static>(conn: C)
+fn start_cleanup_jobs<C: 'static>(conn: C)
 where
     C: DbConnection + DbConnectionWrite + Clone + Send,
 {
@@ -75,177 +75,178 @@ where
     let mut list_deleted: Vec<UuidWithTime> = vec![];
     let client = Client::new();
 
-    thread::spawn(move || loop {
-        let config = config::get_config()
-            .expect("No config loaded")
-            .lock()
-            .expect("Config could not be pulled from shared memory.")
-            .clone();
-        if config.refresh_config_interval.as_secs() > 0
-            && (once_refresh_config
-                || last_time_refresh_config.elapsed().as_secs()
-                    >= config.refresh_config_interval.as_secs())
-        {
-            once_refresh_config = false;
-            last_time_refresh_config = Instant::now();
-            match config::load_all_extra_configs(&config) {
-                Ok(_) => {}
-                Err(err) => {
-                    error!("Reload config: {}", err);
+    thread::spawn(move || {
+        loop {
+            let config = config::get_config()
+                .expect("No config loaded")
+                .lock()
+                .expect("Config could not be pulled from shared memory.")
+                .clone();
+            if config.refresh_config_interval.as_secs() > 0
+                && (once_refresh_config
+                    || last_time_refresh_config.elapsed().as_secs()
+                        >= config.refresh_config_interval.as_secs())
+            {
+                once_refresh_config = false;
+                last_time_refresh_config = Instant::now();
+                match config::load_all_extra_configs(&config) {
+                    Ok(_) => {}
+                    Err(err) => {
+                        error!("Reload config: {}", err);
+                    }
                 }
             }
-        }
 
-        if config.servers_pull.len() > 0
-            && (once_pull
-                || last_time_pull.elapsed().as_secs() >= config.mirror_pull_interval.as_secs())
-        {
-            once_pull = false;
-            once_refresh_caches = true;
-            last_time_pull = Instant::now();
-            let result = pull::pull_worker(
-                &client,
-                conn.clone(),
-                &config.servers_pull,
-                config.chunk_size_changes,
-                config.chunk_size_checks,
-                config.chunk_size_clicks,
-                config.max_duplicates,
-                &mut list_deleted,
-                config.enable_check_sync,
-                config.enable_click_sync,
-            );
-            match result {
-                Ok(_) => {}
-                Err(err) => {
-                    error!("Error in pull worker: {}", err);
-                }
-            }
-            // remove items from deleted list after 1 day
-            list_deleted.retain(|item| item.instant.elapsed().as_secs() < 3600 * 24);
-            debug!(
-                "List of deleted station uuids (duplicates): len={}",
-                list_deleted.len()
-            );
-        }
-
-        if config.cleanup_interval.as_secs() > 0
-            && (once_cleanup
-                || last_time_cleanup.elapsed().as_secs() >= config.cleanup_interval.as_secs())
-        {
-            once_cleanup = false;
-            once_refresh_caches = true;
-            last_time_cleanup = Instant::now();
-            let result = cleanup::do_cleanup(
-                config.delete,
-                conn.clone(),
-                config.click_valid_timeout.as_secs(),
-                config.broken_stations_never_working_timeout.as_secs(),
-                config.broken_stations_timeout.as_secs(),
-                config.checks_timeout.as_secs(),
-                config.clicks_timeout.as_secs(),
-                config.unused_streaming_server_timeout.as_secs(),
-                config.max_station_history,
-            );
-            if let Err(error) = result {
-                error!("Error: {}", error);
-            }
-        }
-
-        if config.enable_check
-            && (once_check || last_time_check.elapsed().as_secs() >= config.pause.as_secs())
-        {
-            trace!(
-                "Check started.. (concurrency: {}, chunksize: {})",
-                config.concurrency,
-                config.check_stations
-            );
-            once_check = false;
-            once_refresh_caches = true;
-            last_time_check = Instant::now();
-            let result = check::dbcheck(
-                conn.clone(),
-                &config.source,
-                &config.useragent,
-                config.concurrency,
-                config.check_stations,
-                config.tcp_timeout.as_secs(),
-                config.max_depth,
-                config.retries,
-                config.check_servers,
-                config.recheck_existing_favicon,
-                config.enable_extract_favicon,
-                config.favicon_size_min,
-                config.favicon_size_max,
-                config.favicon_size_optimum,
-            );
-
-            match result {
-                Ok(_) => {}
-                Err(err) => {
-                    error!("Check worker error: {}", err);
-                }
-            }
-            if config.check_servers {
-                let result = checkserver::do_check(
+            if config.servers_pull.len() > 0
+                && (once_pull
+                    || last_time_pull.elapsed().as_secs() >= config.mirror_pull_interval.as_secs())
+            {
+                once_pull = false;
+                once_refresh_caches = true;
+                last_time_pull = Instant::now();
+                let result = pull::pull_worker(
+                    &client,
                     conn.clone(),
-                    config.check_servers_chunksize,
-                    config.concurrency,
+                    &config.servers_pull,
+                    config.chunk_size_changes,
+                    config.chunk_size_checks,
+                    config.chunk_size_clicks,
+                    config.max_duplicates,
+                    &mut list_deleted,
+                    config.enable_check_sync,
+                    config.enable_click_sync,
                 );
+                match result {
+                    Ok(_) => {}
+                    Err(err) => {
+                        error!("Error in pull worker: {}", err);
+                    }
+                }
+                // remove items from deleted list after 1 day
+                list_deleted.retain(|item| item.instant.elapsed().as_secs() < 3600 * 24);
+                debug!(
+                    "List of deleted station uuids (duplicates): len={}",
+                    list_deleted.len()
+                );
+            }
+
+            if config.cleanup_interval.as_secs() > 0
+                && (once_cleanup
+                    || last_time_cleanup.elapsed().as_secs() >= config.cleanup_interval.as_secs())
+            {
+                once_cleanup = false;
+                once_refresh_caches = true;
+                last_time_cleanup = Instant::now();
+                let result = cleanup::do_cleanup(
+                    config.delete,
+                    conn.clone(),
+                    config.click_valid_timeout.as_secs(),
+                    config.broken_stations_never_working_timeout.as_secs(),
+                    config.broken_stations_timeout.as_secs(),
+                    config.checks_timeout.as_secs(),
+                    config.clicks_timeout.as_secs(),
+                    config.unused_streaming_server_timeout.as_secs(),
+                    config.max_station_history,
+                );
+                if let Err(error) = result {
+                    error!("Error: {}", error);
+                }
+            }
+
+            if config.enable_check
+                && (once_check || last_time_check.elapsed().as_secs() >= config.pause.as_secs())
+            {
+                trace!(
+                    "Check started.. (concurrency: {}, chunksize: {})",
+                    config.concurrency, config.check_stations
+                );
+                once_check = false;
+                once_refresh_caches = true;
+                last_time_check = Instant::now();
+                let result = check::dbcheck(
+                    conn.clone(),
+                    &config.source,
+                    &config.useragent,
+                    config.concurrency,
+                    config.check_stations,
+                    config.tcp_timeout.as_secs(),
+                    config.max_depth,
+                    config.retries,
+                    config.check_servers,
+                    config.recheck_existing_favicon,
+                    config.enable_extract_favicon,
+                    config.favicon_size_min,
+                    config.favicon_size_max,
+                    config.favicon_size_optimum,
+                );
+
                 match result {
                     Ok(_) => {}
                     Err(err) => {
                         error!("Check worker error: {}", err);
                     }
                 }
-            }
-        }
-
-        if config.update_caches_interval.as_secs() > 0
-            && (once_refresh_caches
-                || last_time_refresh_caches.elapsed().as_secs()
-                    >= config.update_caches_interval.as_secs())
-        {
-            once_refresh_caches = false;
-            last_time_refresh_caches = Instant::now();
-            let result = refresh::refresh_all_caches(conn.clone());
-            match result {
-                Ok(_) => {}
-                Err(err) => {
-                    error!("Refresh worker error: {}", err);
+                if config.check_servers {
+                    let result = checkserver::do_check(
+                        conn.clone(),
+                        config.check_servers_chunksize,
+                        config.concurrency,
+                    );
+                    match result {
+                        Ok(_) => {}
+                        Err(err) => {
+                            error!("Check worker error: {}", err);
+                        }
+                    }
                 }
             }
-        }
 
-        // Manage backups if backup directory is configured
-        if !config.backup_dir.is_empty()
-            && (once_backup 
-                || last_time_backup.elapsed().as_secs() >= config.backup_max_age.as_secs() / 2)
-        {
-            once_backup = false;
-            last_time_backup = Instant::now();
-            
-            match backup::manage_backups(
-                &conn.clone(),
-                &config.backup_dir,
-                config.backup_max_age.as_secs(),
-                config.backup_keep_count
-            ) {
-                Ok(_new_backup) => {}
-                Err(err) => {
-                    error!("Backup error: {}", err);
+            if config.update_caches_interval.as_secs() > 0
+                && (once_refresh_caches
+                    || last_time_refresh_caches.elapsed().as_secs()
+                        >= config.update_caches_interval.as_secs())
+            {
+                once_refresh_caches = false;
+                last_time_refresh_caches = Instant::now();
+                let result = refresh::refresh_all_caches(conn.clone());
+                match result {
+                    Ok(_) => {}
+                    Err(err) => {
+                        error!("Refresh worker error: {}", err);
+                    }
                 }
             }
-        }
 
-        thread::sleep(Duration::from_secs(10));
+            // Manage backups if backup directory is configured
+            if !config.backup_dir.is_empty()
+                && (once_backup
+                    || last_time_backup.elapsed().as_secs() >= config.backup_max_age.as_secs() / 2)
+            {
+                once_backup = false;
+                last_time_backup = Instant::now();
+
+                match backup::manage_backups(
+                    &conn.clone(),
+                    &config.backup_dir,
+                    config.backup_max_age.as_secs(),
+                    config.backup_keep_count,
+                ) {
+                    Ok(_new_backup) => {}
+                    Err(err) => {
+                        error!("Backup error: {}", err);
+                    }
+                }
+            }
+
+            thread::sleep(Duration::from_secs(10));
+        }
     });
 }
 
 fn mainloopitem(
     mut connection_readwrite: MysqlConnection,
     connection_readonly: MysqlConnection,
-    config: Config
+    config: Config,
 ) -> Result<(), Box<dyn Error>> {
     trace!("mainloopitem()");
     if config.no_migrations {
@@ -272,10 +273,16 @@ fn mainloopitem(
         ConfigSubCommand::ManualBackup(ref backup_dir) => {
             info!("Creating manual backup in directory: {}", backup_dir);
             let backup_path = backup::create_manual_backup(&connection_readwrite, backup_dir)?;
-            println!("Manual backup successfully created at: {}", backup_path.display());
+            println!(
+                "Manual backup successfully created at: {}",
+                backup_path.display()
+            );
+        }
+        ConfigSubCommand::API => {
+            api::start(connection_readwrite, connection_readonly, config);
         }
         _ => {
-            jobs(connection_readwrite.clone());
+            start_cleanup_jobs(connection_readwrite.clone());
             api::start(connection_readwrite, connection_readonly, config);
         }
     }
@@ -299,19 +306,29 @@ fn mainloop() -> Result<(), Box<dyn Error>> {
 
     let config2 = config.clone();
 
-    if let config::ConfigSubCommand::None = config2.sub_command {
-        thread::spawn(|| loop {
-            let connection = db::MysqlConnection::new(&config2.connection_string);
-            match connection {
-                Ok(connection) => {
-                    let connection_readonly = db::MysqlConnection::new(&config2.connection_readonly_string);
-                    match connection_readonly {
-                        Ok(connection_readonly) => {
-                            match mainloopitem(connection, connection_readonly, config2) {
-                                Err(err) => {
-                                    error!("Error: {}", err);
+    match config2.sub_command {
+        config::ConfigSubCommand::None | config::ConfigSubCommand::API => {
+            thread::spawn(|| {
+                loop {
+                    let connection = db::MysqlConnection::new(&config2.connection_string);
+                    match connection {
+                        Ok(connection) => {
+                            let connection_readonly =
+                                db::MysqlConnection::new(&config2.connection_readonly_string);
+                            match connection_readonly {
+                                Ok(connection_readonly) => {
+                                    match mainloopitem(connection, connection_readonly, config2) {
+                                        Err(err) => {
+                                            error!("Error: {}", err);
+                                        }
+                                        Ok(_) => {}
+                                    }
+                                    break;
                                 }
-                                Ok(_) => {}
+                                Err(e) => {
+                                    error!("DB connection error: {}", e);
+                                    thread::sleep(time::Duration::from_millis(1000));
+                                }
                             }
                             break;
                         }
@@ -320,44 +337,41 @@ fn mainloop() -> Result<(), Box<dyn Error>> {
                             thread::sleep(time::Duration::from_millis(1000));
                         }
                     }
-                    break;
+                }
+            });
+            let mut signals = Signals::new(&[SIGHUP])?;
+            for signal in &mut signals {
+                match signal {
+                    SIGHUP => {
+                        info!("received HUP, reload config");
+                        config::load_main_config()?;
+                        config::load_all_extra_configs(&config)?;
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
+        _ => {
+            let connection = db::MysqlConnection::new(&config2.connection_string);
+            match connection {
+                Ok(connection) => {
+                    let connection_readonly =
+                        db::MysqlConnection::new(&config2.connection_readonly_string);
+                    match connection_readonly {
+                        Ok(connection_readonly) => {
+                            mainloopitem(connection, connection_readonly, config2)?;
+                        }
+                        Err(e) => {
+                            error!("DB connection error: {}", e);
+                            thread::sleep(time::Duration::from_millis(1000));
+                        }
+                    }
                 }
                 Err(e) => {
                     error!("DB connection error: {}", e);
                     thread::sleep(time::Duration::from_millis(1000));
+                    std::process::exit(1);
                 }
-            }
-        });
-        let mut signals = Signals::new(&[SIGHUP])?;
-        for signal in &mut signals {
-            match signal {
-                SIGHUP => {
-                    info!("received HUP, reload config");
-                    config::load_main_config()?;
-                    config::load_all_extra_configs(&config)?;
-                }
-                _ => unreachable!(),
-            }
-        }
-    } else {
-        let connection = db::MysqlConnection::new(&config2.connection_string);
-        match connection {
-            Ok(connection) => {
-                let connection_readonly = db::MysqlConnection::new(&config2.connection_readonly_string);
-                match connection_readonly {
-                    Ok(connection_readonly) => {
-                        mainloopitem(connection, connection_readonly, config2)?;
-                    }
-                    Err(e) => {
-                        error!("DB connection error: {}", e);
-                        thread::sleep(time::Duration::from_millis(1000));
-                    }
-                }
-            }
-            Err(e) => {
-                error!("DB connection error: {}", e);
-                thread::sleep(time::Duration::from_millis(1000));
-                std::process::exit(1);
             }
         }
     }

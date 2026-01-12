@@ -53,6 +53,9 @@ pub enum CliSubcommands {
     
     /// Do a database migration if necessary
     Migrate,
+
+    /// Only server API
+    API,
     
     /// Create a manual backup of all stations
     Backup {
@@ -332,6 +335,7 @@ pub struct ConfigOptions {
 #[derive(Debug, Clone)]
 pub enum ConfigSubCommand {
     None,
+    API,
     Migrate,
     ResetHistory,
     CleanHistory,
