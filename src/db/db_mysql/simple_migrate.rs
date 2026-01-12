@@ -14,7 +14,7 @@ pub struct Migrations<'a> {
 }
 
 impl<'a> Migrations<'a> {
-    pub fn new(pool: &mysql::Pool) -> Migrations {
+    pub fn new(pool: &'a mysql::Pool) -> Migrations<'a> {
         Migrations {
             pool: pool,
             migrations_wanted: vec![],

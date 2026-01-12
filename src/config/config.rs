@@ -100,6 +100,10 @@ pub struct ConfigOptions {
     #[arg(short = 'd', long, env = "DATABASE_URL", default_value = "mysql://radiouser:password@localhost/radio")]
     pub database: String,
 
+    /// Database connection url
+    #[arg(long, env = "DATABASE_READONLY_URL", default_value = "mysql://radiouser:password@localhost/radio")]
+    pub database_readonly: String,
+
     /// Listening host ip
     #[arg(long, env = "HOST", default_value = "127.0.0.1")]
     pub listen_host: String,
@@ -350,6 +354,7 @@ pub struct Config {
     pub backup_keep_count: usize,
     pub concurrency: usize,
     pub connection_string: String,
+    pub connection_readonly_string: String,
     pub delete: bool,
     pub enable_check: bool,
     pub no_migrations: bool,

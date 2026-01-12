@@ -19,6 +19,7 @@ use crate::api::data::StationClickV0;
 use crate::api::data::Station;
 use crate::api::data::StationV0;
 use crate::db::DbConnection;
+use crate::db::DbConnectionWrite;
 use crate::db::models::StationCheckItemNew;
 use crate::db::models::StationChangeItemNew;
 use crate::db::models::StationClickItemNew;
@@ -29,7 +30,7 @@ fn add_default_request_headers(req: RequestBuilder) -> RequestBuilder {
     req.header(USER_AGENT, format!("{}/{}", pkg_name, pkg_version))
 }
 
-pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>, enable_check_sync: bool, enable_click_sync: bool) -> Result<(),Box<dyn Error>> where C: DbConnection + Clone {
+pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>, enable_check_sync: bool, enable_click_sync: bool) -> Result<(),Box<dyn Error>> where C: DbConnection + DbConnectionWrite + Clone {
     let list_deleted_uuids = list_deleted.iter().map(|item| item.uuid.to_string()).collect();
     for server in mirrors.iter() {
         let result = pull_server(client, pool.clone(), &server, chunk_size_changes, chunk_size_checks, chunk_size_clicks, &list_deleted_uuids, enable_check_sync, enable_click_sync);
@@ -184,7 +185,7 @@ fn pull_stations(client: &Client, server: &str, api_version: u32) -> Result<Vec<
     }
 }
 
-fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>, enable_check_sync: bool, enable_click_sync: bool) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection {
+fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>, enable_check_sync: bool, enable_click_sync: bool) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection + DbConnectionWrite {
     let insert_chunksize = 2000;
     let mut station_change_count = 0;
     let mut station_check_count = 0;

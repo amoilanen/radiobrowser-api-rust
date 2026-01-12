@@ -213,6 +213,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         backup_keep_count: options.backup_keep_count,
         concurrency: options.concurrency,
         connection_string: options.database.clone(),
+        connection_readonly_string: options.database_readonly.clone(),
         delete: options.delete,
         enable_check: options.enable_check,
         no_migrations: options.no_migrations,
@@ -291,6 +292,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> Result<
     update_config_string(&toml_config, "useragent", &mut config.useragent)?;
     update_config_string(&toml_config, "cache-url", &mut config.cache_url)?;
     update_config_string(&toml_config, "database", &mut config.connection_string)?;
+    update_config_string(&toml_config, "database-readonly", &mut config.connection_readonly_string)?;
     update_config_string(&toml_config, "prometheus-exporter-prefix", &mut config.prometheus_exporter_prefix)?;
     update_config_string(&toml_config, "replace-language-file", &mut config.language_replace_filepath)?;
     update_config_string(&toml_config, "replace-tag-file", &mut config.tag_replace_filepath)?;

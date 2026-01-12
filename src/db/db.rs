@@ -18,6 +18,15 @@ use std::collections::HashMap;
 
 use super::models::DbStationItemEditor;
 
+pub trait DbConnectionWrite {
+    fn set_pull_server_lastid(&self, server: &str, lastid: &str) -> Result<(),Box<dyn std::error::Error>>;
+    fn set_pull_server_lastcheckid(&self, server: &str, lastcheckid: &str) -> Result<(),Box<dyn std::error::Error>>;
+    fn set_pull_server_lastclickid(&self, server: &str, lastclickuuid: &str) -> Result<(),Box<dyn std::error::Error>>;
+
+    fn add_station_opt(&self, name: Option<String>, url: Option<String>, homepage: Option<String>, favicon: Option<String>,
+        countrycode: Option<String>, state: Option<String>, iso_3166_2: Option<String>, language: Option<String>, languagecodes: Option<String>, tags: Option<String>, geo_lat: Option<f64>, geo_long: Option<f64>) -> Result<String, Box<dyn Error>>;
+}
+
 pub trait DbConnection {
     // Simple ping method for health checks - executes lightweight query
     fn ping(&self) -> Result<(), Box<dyn Error>>;
@@ -48,9 +57,6 @@ pub trait DbConnection {
         order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
     fn get_changes(&self, stationuuid: Option<String>, changeuuid: Option<String>, limit: u64) -> Result<Vec<StationHistoryItem>, Box<dyn Error>>;
 
-    fn add_station_opt(&self, name: Option<String>, url: Option<String>, homepage: Option<String>, favicon: Option<String>,
-        countrycode: Option<String>, state: Option<String>, iso_3166_2: Option<String>, language: Option<String>, languagecodes: Option<String>, tags: Option<String>, geo_lat: Option<f64>, geo_long: Option<f64>) -> Result<String, Box<dyn Error>>;
-
     fn get_stations_broken(&self, offset: u64, limit: u64) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
     fn get_stations_topvote(&self, hidebroken: bool, offset: u64, limit: u64) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
     fn get_stations_topclick(&self, hidebroken: bool, offset: u64, limit: u64) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
@@ -60,11 +66,8 @@ pub trait DbConnection {
     fn get_stations_by_server_uuids(&self,uuids: Vec<String>, order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
 
     fn get_pull_server_lastid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>>;
-    fn set_pull_server_lastid(&self, server: &str, lastid: &str) -> Result<(),Box<dyn std::error::Error>>;
     fn get_pull_server_lastcheckid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>>;
-    fn set_pull_server_lastcheckid(&self, server: &str, lastcheckid: &str) -> Result<(),Box<dyn std::error::Error>>;
     fn get_pull_server_lastclickid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>>;
-    fn set_pull_server_lastclickid(&self, server: &str, lastclickuuid: &str) -> Result<(),Box<dyn std::error::Error>>;
 
     fn insert_station_by_change(&self, list_station_changes: &[StationChangeItemNew], source: &str) -> Result<Vec<String>,Box<dyn std::error::Error>>;
 

@@ -11,6 +11,7 @@ use crate::cli::delete_duplicate_changes;
 use crate::cli::resethistory;
 use crate::config::Config;
 use crate::db::DbConnection;
+use crate::db::DbConnectionWrite;
 use crate::db::MysqlConnection;
 use crate::pull::UuidWithTime;
 use core::fmt::Display;
@@ -55,7 +56,7 @@ impl Error for MainError {}
 
 fn jobs<C: 'static>(conn: C)
 where
-    C: DbConnection + Clone + Send,
+    C: DbConnection + DbConnectionWrite + Clone + Send,
 {
     let mut once_refresh_config = false;
     let mut once_pull = true;
@@ -241,16 +242,20 @@ where
     });
 }
 
-fn mainloopitem(mut connection: MysqlConnection, config: Config) -> Result<(), Box<dyn Error>> {
+fn mainloopitem(
+    mut connection_readwrite: MysqlConnection,
+    connection_readonly: MysqlConnection,
+    config: Config
+) -> Result<(), Box<dyn Error>> {
     trace!("mainloopitem()");
     if config.no_migrations {
-        if connection.migrations_needed()? {
+        if connection_readwrite.migrations_needed()? {
             panic!("Migrations are needed but not allowed by parameter!");
         } else {
             debug!("Migrations are not allowed but not needed.");
         }
     } else {
-        connection.do_migrations(
+        connection_readwrite.do_migrations(
             config.ignore_migration_errors,
             config.allow_database_downgrade,
         )?;
@@ -259,19 +264,19 @@ fn mainloopitem(mut connection: MysqlConnection, config: Config) -> Result<(), B
     match config.sub_command {
         ConfigSubCommand::Migrate => {}
         ConfigSubCommand::CleanHistory => {
-            delete_duplicate_changes(&mut connection, 3)?;
+            delete_duplicate_changes(&mut connection_readwrite, 3)?;
         }
         ConfigSubCommand::ResetHistory => {
-            resethistory(&mut connection)?;
+            resethistory(&mut connection_readwrite)?;
         }
         ConfigSubCommand::ManualBackup(ref backup_dir) => {
             info!("Creating manual backup in directory: {}", backup_dir);
-            let backup_path = backup::create_manual_backup(&connection, backup_dir)?;
+            let backup_path = backup::create_manual_backup(&connection_readwrite, backup_dir)?;
             println!("Manual backup successfully created at: {}", backup_path.display());
         }
         _ => {
-            jobs(connection.clone());
-            api::start(connection, config);
+            jobs(connection_readwrite.clone());
+            api::start(connection_readwrite, connection_readonly, config);
         }
     }
     Ok(())
@@ -299,11 +304,21 @@ fn mainloop() -> Result<(), Box<dyn Error>> {
             let connection = db::MysqlConnection::new(&config2.connection_string);
             match connection {
                 Ok(connection) => {
-                    match mainloopitem(connection, config2) {
-                        Err(err) => {
-                            error!("Error: {}", err);
+                    let connection_readonly = db::MysqlConnection::new(&config2.connection_readonly_string);
+                    match connection_readonly {
+                        Ok(connection_readonly) => {
+                            match mainloopitem(connection, connection_readonly, config2) {
+                                Err(err) => {
+                                    error!("Error: {}", err);
+                                }
+                                Ok(_) => {}
+                            }
+                            break;
                         }
-                        Ok(_) => {}
+                        Err(e) => {
+                            error!("DB connection error: {}", e);
+                            thread::sleep(time::Duration::from_millis(1000));
+                        }
                     }
                     break;
                 }
@@ -328,7 +343,16 @@ fn mainloop() -> Result<(), Box<dyn Error>> {
         let connection = db::MysqlConnection::new(&config2.connection_string);
         match connection {
             Ok(connection) => {
-                mainloopitem(connection, config2)?;
+                let connection_readonly = db::MysqlConnection::new(&config2.connection_readonly_string);
+                match connection_readonly {
+                    Ok(connection_readonly) => {
+                        mainloopitem(connection, connection_readonly, config2)?;
+                    }
+                    Err(e) => {
+                        error!("DB connection error: {}", e);
+                        thread::sleep(time::Duration::from_millis(1000));
+                    }
+                }
             }
             Err(e) => {
                 error!("DB connection error: {}", e);

@@ -2,6 +2,7 @@ mod conversions;
 mod migrations;
 mod simple_migrate;
 
+use crate::db::db::DbConnectionWrite;
 use crate::db::models::DBCountry;
 use crate::db::db_error::DbError;
 use crate::db::models::DbStreamingServer;
@@ -313,6 +314,146 @@ impl MysqlConnection {
             }))?;
         }
         Ok(hash_ids.into_iter().collect())
+    }
+}
+
+impl DbConnectionWrite for MysqlConnection {
+        fn set_pull_server_lastid(
+        &self,
+        server: &str,
+        lastid: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let params = params! {
+            "name" => server,
+            "lastid" => lastid,
+        };
+        let mut conn = self.pool.get_conn()?;
+        let query_update: String =
+            format!("UPDATE PullServers SET lastid=:lastid WHERE name=:name");
+        let results_update = conn.exec_iter(query_update, &params)?.affected_rows();
+        if results_update == 0 {
+            let query_insert: String =
+                format!("INSERT INTO PullServers(name, lastid) VALUES(:name,:lastid)");
+            conn.exec_drop(query_insert, &params)?;
+        }
+        Ok(())
+    }
+
+    fn set_pull_server_lastcheckid(
+        &self,
+        server: &str,
+        lastcheckid: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let params = params! {
+            "name" => server,
+            "lastcheckid" => lastcheckid,
+        };
+        let mut conn = self.pool.get_conn()?;
+        let query_update: String =
+            format!("UPDATE PullServers SET lastcheckid=:lastcheckid WHERE name=:name");
+        let results_update = conn.exec_iter(query_update, &params)?.affected_rows();
+        if results_update == 0 {
+            let query_insert: String =
+                format!("INSERT INTO PullServers(name, lastcheckid) VALUES(:name,:lastcheckid)");
+            conn.exec_drop(query_insert, &params)?;
+        }
+        Ok(())
+    }
+
+    fn set_pull_server_lastclickid(
+        &self,
+        server: &str,
+        lastclickuuid: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let params = params! {
+            "name" => server,
+            "lastclickuuid" => lastclickuuid,
+        };
+        let mut conn = self.pool.get_conn()?;
+        let query_update: String =
+            format!("UPDATE PullServers SET lastclickuuid=:lastclickuuid WHERE name=:name");
+        let results_update = conn.exec_iter(query_update, &params)?.affected_rows();
+        if results_update == 0 {
+            let query_insert: String = format!(
+                "INSERT INTO PullServers(name, lastclickuuid) VALUES(:name,:lastclickuuid)"
+            );
+            conn.exec_drop(query_insert, &params)?;
+        }
+        Ok(())
+    }
+
+    fn add_station_opt(
+        &self,
+        name: Option<String>,
+        url: Option<String>,
+        homepage: Option<String>,
+        favicon: Option<String>,
+        countrycode: Option<String>,
+        state: Option<String>,
+        iso_3166_2: Option<String>,
+        language: Option<String>,
+        languagecodes: Option<String>,
+        tags: Option<String>,
+        geo_lat: Option<f64>,
+        geo_long: Option<f64>,
+    ) -> Result<String, Box<dyn Error>> {
+        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
+
+        let countrycode: String = countrycode.unwrap_or_default().to_uppercase();
+        let country: String = String::from(
+            Country::from_alpha2(&countrycode)
+                .map(|c| c.long_name)
+                .unwrap_or(""),
+        );
+
+        let query = format!("INSERT INTO Station(Name,Url,Homepage,Favicon,Country,CountryCode,Subcountry,CountrySubdivisionCode,Language,LanguageCodes,Tags,ChangeUuid,StationUuid,GeoLat,GeoLong,UrlCache,Creation) 
+                        VALUES(:name, :url, :homepage, :favicon, :country, :countrycode, :state, :iso_3166_2, :language, :languagecodes, :tags, :changeuuid, :stationuuid, :geo_lat, :geo_long, '', UTC_TIMESTAMP())");
+
+        let name = name.ok_or(DbError::AddStationError(String::from("name is empty")))?;
+        let url = url.map(|x| fix_url(&x, false)).transpose()?;
+        let homepage = homepage.map(|x| fix_url(&x, true)).transpose()?;
+
+        if countrycode.len() != 2 {
+            return Err(Box::new(DbError::AddStationError(String::from(
+                "countrycode does not have exactly 2 chars",
+            ))));
+        }
+
+        if name.len() > 400 {
+            return Err(Box::new(DbError::AddStationError(String::from(
+                "name is longer than 400 chars",
+            ))));
+        }
+
+        let stationuuid = Uuid::new_v4().as_hyphenated().to_string();
+        let changeuuid = Uuid::new_v4().as_hyphenated().to_string();
+        let params = params! {
+            "name" => name,
+            "url" => url,
+            "homepage" => homepage.unwrap_or_default(),
+            "favicon" => favicon.unwrap_or_default(),
+            "country" => country,
+            "countrycode" => countrycode,
+            "state" => state.unwrap_or_default(),
+            "iso_3166_2" => iso_3166_2,
+            "language" => fix_multi_field(&language.unwrap_or_default()),
+            "languagecodes" => fix_multi_field(&languagecodes.unwrap_or_default()),
+            "tags" => fix_multi_field(&tags.unwrap_or_default()),
+            "changeuuid" => changeuuid,
+            "stationuuid" => stationuuid.clone(),
+            "geo_lat" => geo_lat,
+            "geo_long" => geo_long,
+        };
+
+        transaction.exec_drop(query, params)?;
+        MysqlConnection::backup_stations_by_uuid(
+            &mut transaction,
+            &(vec![stationuuid.clone()]),
+            "INITIAL",
+        )?;
+        transaction.commit()?;
+
+        Ok(stationuuid)
     }
 }
 
@@ -1386,80 +1527,6 @@ impl DbConnection for MysqlConnection {
         self.get_list_from_query_result(results)
     }
 
-    fn add_station_opt(
-        &self,
-        name: Option<String>,
-        url: Option<String>,
-        homepage: Option<String>,
-        favicon: Option<String>,
-        countrycode: Option<String>,
-        state: Option<String>,
-        iso_3166_2: Option<String>,
-        language: Option<String>,
-        languagecodes: Option<String>,
-        tags: Option<String>,
-        geo_lat: Option<f64>,
-        geo_long: Option<f64>,
-    ) -> Result<String, Box<dyn Error>> {
-        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
-
-        let countrycode: String = countrycode.unwrap_or_default().to_uppercase();
-        let country: String = String::from(
-            Country::from_alpha2(&countrycode)
-                .map(|c| c.long_name)
-                .unwrap_or(""),
-        );
-
-        let query = format!("INSERT INTO Station(Name,Url,Homepage,Favicon,Country,CountryCode,Subcountry,CountrySubdivisionCode,Language,LanguageCodes,Tags,ChangeUuid,StationUuid,GeoLat,GeoLong,UrlCache,Creation) 
-                        VALUES(:name, :url, :homepage, :favicon, :country, :countrycode, :state, :iso_3166_2, :language, :languagecodes, :tags, :changeuuid, :stationuuid, :geo_lat, :geo_long, '', UTC_TIMESTAMP())");
-
-        let name = name.ok_or(DbError::AddStationError(String::from("name is empty")))?;
-        let url = url.map(|x| fix_url(&x, false)).transpose()?;
-        let homepage = homepage.map(|x| fix_url(&x, true)).transpose()?;
-
-        if countrycode.len() != 2 {
-            return Err(Box::new(DbError::AddStationError(String::from(
-                "countrycode does not have exactly 2 chars",
-            ))));
-        }
-
-        if name.len() > 400 {
-            return Err(Box::new(DbError::AddStationError(String::from(
-                "name is longer than 400 chars",
-            ))));
-        }
-
-        let stationuuid = Uuid::new_v4().as_hyphenated().to_string();
-        let changeuuid = Uuid::new_v4().as_hyphenated().to_string();
-        let params = params! {
-            "name" => name,
-            "url" => url,
-            "homepage" => homepage.unwrap_or_default(),
-            "favicon" => favicon.unwrap_or_default(),
-            "country" => country,
-            "countrycode" => countrycode,
-            "state" => state.unwrap_or_default(),
-            "iso_3166_2" => iso_3166_2,
-            "language" => fix_multi_field(&language.unwrap_or_default()),
-            "languagecodes" => fix_multi_field(&languagecodes.unwrap_or_default()),
-            "tags" => fix_multi_field(&tags.unwrap_or_default()),
-            "changeuuid" => changeuuid,
-            "stationuuid" => stationuuid.clone(),
-            "geo_lat" => geo_lat,
-            "geo_long" => geo_long,
-        };
-
-        transaction.exec_drop(query, params)?;
-        MysqlConnection::backup_stations_by_uuid(
-            &mut transaction,
-            &(vec![stationuuid.clone()]),
-            "INITIAL",
-        )?;
-        transaction.commit()?;
-
-        Ok(stationuuid)
-    }
-
     fn get_pull_server_lastid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
         let query: String = format!("SELECT lastid FROM PullServers WHERE name=:name");
         let mut conn = self.pool.get_conn()?;
@@ -1485,27 +1552,6 @@ impl DbConnection for MysqlConnection {
             }
             _ => Ok(None),
         }
-    }
-
-    fn set_pull_server_lastid(
-        &self,
-        server: &str,
-        lastid: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let params = params! {
-            "name" => server,
-            "lastid" => lastid,
-        };
-        let mut conn = self.pool.get_conn()?;
-        let query_update: String =
-            format!("UPDATE PullServers SET lastid=:lastid WHERE name=:name");
-        let results_update = conn.exec_iter(query_update, &params)?.affected_rows();
-        if results_update == 0 {
-            let query_insert: String =
-                format!("INSERT INTO PullServers(name, lastid) VALUES(:name,:lastid)");
-            conn.exec_drop(query_insert, &params)?;
-        }
-        Ok(())
     }
 
     fn get_pull_server_lastcheckid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
@@ -1535,27 +1581,6 @@ impl DbConnection for MysqlConnection {
         }
     }
 
-    fn set_pull_server_lastcheckid(
-        &self,
-        server: &str,
-        lastcheckid: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let params = params! {
-            "name" => server,
-            "lastcheckid" => lastcheckid,
-        };
-        let mut conn = self.pool.get_conn()?;
-        let query_update: String =
-            format!("UPDATE PullServers SET lastcheckid=:lastcheckid WHERE name=:name");
-        let results_update = conn.exec_iter(query_update, &params)?.affected_rows();
-        if results_update == 0 {
-            let query_insert: String =
-                format!("INSERT INTO PullServers(name, lastcheckid) VALUES(:name,:lastcheckid)");
-            conn.exec_drop(query_insert, &params)?;
-        }
-        Ok(())
-    }
-
     fn get_pull_server_lastclickid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
         let query: String = format!("SELECT lastclickuuid FROM PullServers WHERE name=:name");
         let mut conn = self.pool.get_conn()?;
@@ -1581,28 +1606,6 @@ impl DbConnection for MysqlConnection {
             }
             _ => Ok(None),
         }
-    }
-
-    fn set_pull_server_lastclickid(
-        &self,
-        server: &str,
-        lastclickuuid: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let params = params! {
-            "name" => server,
-            "lastclickuuid" => lastclickuuid,
-        };
-        let mut conn = self.pool.get_conn()?;
-        let query_update: String =
-            format!("UPDATE PullServers SET lastclickuuid=:lastclickuuid WHERE name=:name");
-        let results_update = conn.exec_iter(query_update, &params)?.affected_rows();
-        if results_update == 0 {
-            let query_insert: String = format!(
-                "INSERT INTO PullServers(name, lastclickuuid) VALUES(:name,:lastclickuuid)"
-            );
-            conn.exec_drop(query_insert, &params)?;
-        }
-        Ok(())
     }
 
     fn insert_station_by_change(

@@ -16,6 +16,7 @@ mod all_params;
 //use rouille::Server;
 use crate::api::data::ApiCountry;
 use crate::api::data::ApiLanguage;
+use crate::db::DbConnectionWrite;
 use all_params::AllParameters;
 use prometheus_exporter::RegistryLinks;
 
@@ -268,10 +269,14 @@ pub fn start_unavailable<F, T>(config: Config, func: F) -> JoinHandle<T> where
 }
 */
 
-pub fn start<A: 'static +  std::clone::Clone>(
-    connection_new: A,
+pub fn start<DBWrite: 'static, DBRead: 'static>(
+    connection_readwrite: DBWrite,
+    connection_readonly: DBRead,
     config: Config,
-) where A: DbConnection, A: std::marker::Send, A: std::marker::Sync {
+) where
+    DBWrite: std::marker::Send + std::marker::Sync + Clone + DbConnection + DbConnectionWrite,
+    DBRead: std::marker::Send + std::marker::Sync + Clone + DbConnection,
+{
     let listen_str = format!("{}:{}", config.listen_host, config.listen_port);
     info!("Listen on {} with {} threads", listen_str, config.threads);
 
@@ -291,25 +296,25 @@ pub fn start<A: 'static +  std::clone::Clone>(
         }
 
         rouille::start_server_with_pool(listen_str, Some(config.threads), move |request| {
-            handle_connection(&connection_new, request, config.clone(), registry.clone(), cache.clone())
+            handle_connection(&connection_readwrite, &connection_readonly, request, config.clone(), registry.clone(), cache.clone())
         });
     }
 }
 
-fn get_status<A>(connection_new: &A) -> Result<Status, Box<dyn std::error::Error>> where A: DbConnection {
+fn get_status<A>(connection_readonly: &A) -> Result<Status, Box<dyn std::error::Error>> where A: DbConnection {
     let version = env!("CARGO_PKG_VERSION");
     Ok(
         Status::new(
             1,
             Some(version.to_string()),
             "OK".to_string(),
-            connection_new.get_station_count_working()?,
-            connection_new.get_station_count_broken()?,
-            connection_new.get_tag_count()?,
-            connection_new.get_click_count_last_hour()?,
-            connection_new.get_click_count_last_day()?,
-            connection_new.get_language_count()?,
-            connection_new.get_country_count()?,
+            connection_readonly.get_station_count_working()?,
+            connection_readonly.get_station_count_broken()?,
+            connection_readonly.get_tag_count()?,
+            connection_readonly.get_click_count_last_hour()?,
+            connection_readonly.get_click_count_last_day()?,
+            connection_readonly.get_language_count()?,
+            connection_readonly.get_country_count()?,
         )
     )
 }
@@ -379,13 +384,17 @@ fn clean_url(original_url: &str) -> Result<&str, Box<dyn Error>>{
     }
 }
 
-fn handle_connection<A>(
-    connection_new: &A,
+fn handle_connection<DBRead,DBWrite>(
+    connection_readwrite: &DBWrite,
+    connection_readonly: &DBRead,
     request: &rouille::Request,
     config: Config,
     registry: RegistryLinks,
     cache: cache::GenericCache,
-) -> rouille::Response where A: DbConnection {
+) -> rouille::Response where
+    DBWrite: DbConnection + DbConnectionWrite,
+    DBRead: DbConnection,
+{
     let remote_ip: String = request.header("X-Forwarded-For").unwrap_or(&request.remote_addr().ip().to_string()).to_string();
     let referer: String = request.header("Referer").unwrap_or(&"-".to_string()).to_string();
     let user_agent: String = request.header("User-agent").unwrap_or(&"-".to_string()).to_string();
@@ -435,7 +444,7 @@ fn handle_connection<A>(
     };
     rouille::log_custom(request, log_ok, log_err, || {
         let timer = registry.timer.with_label_values(&[request.method()]).start_timer();
-        let result = handle_cached_connection(connection_new, request, config, registry, cache);
+        let result = handle_cached_connection(connection_readwrite, connection_readonly, request, config, registry, cache);
         let r = match result {
             Ok(response) => add_cors(response),
             Err(err) => {
@@ -449,13 +458,17 @@ fn handle_connection<A>(
     })
 }
 
-fn handle_cached_connection<A>(
-    connection_new: &A,
+fn handle_cached_connection<DBRead,DBWrite>(
+    connection_readwrite: &DBWrite,
+    connection_readonly: &DBRead,
     request: &rouille::Request,
     config: Config,
     registry: RegistryLinks,
     mut cache: cache::GenericCache,
-) -> Result<rouille::Response, Box<dyn std::error::Error>> where A: DbConnection {
+) -> Result<rouille::Response, Box<dyn std::error::Error>> where
+    DBRead: DbConnection,
+    DBWrite: DbConnection + DbConnectionWrite
+{
     if request.method() == "OPTIONS" {
         return Ok(rouille::Response::empty_204());
     }
@@ -539,7 +552,7 @@ fn handle_cached_connection<A>(
         },
         None => {
             registry.cache_misses.inc();
-            let (do_cache, response) = do_api_calls(allparams, connection_new, config, registry, base_url, content_type, remote_ip)?;
+            let (do_cache, response) = do_api_calls(allparams, connection_readwrite, connection_readonly, config, registry, base_url, content_type, remote_ip)?;
 
             match response {
                 ApiResponse::Text(text) => {
@@ -602,14 +615,19 @@ fn handle_cached_connection<A>(
     }
 }
 
-fn do_api_calls<A>(all_params: AllParameters,
-    connection_new: &A,
+fn do_api_calls<DBRead,DBWrite>(
+    all_params: AllParameters,
+    connection_readwrite: &DBWrite,
+    connection_readonly: &DBRead,
     config: Config,
     registry: RegistryLinks,
     base_url: String,
     content_type: &str,
     remote_ip: String,
-) -> Result<(bool, ApiResponse), Box<dyn Error>> where A: DbConnection {
+) -> Result<(bool, ApiResponse), Box<dyn Error>> where
+    DBWrite: DbConnection + DbConnectionWrite,
+    DBRead: DbConnection,
+{
     use percent_encoding::percent_decode_str;
     trace!("content_type: {}", content_type);
     let parts : Vec<&str> = all_params.url.split('?').collect();
@@ -624,7 +642,7 @@ fn do_api_calls<A>(all_params: AllParameters,
         match file_name {
             "metrics" => {
                 if config.prometheus_exporter {
-                    Ok((false, prometheus_exporter::render(connection_new, config.broken_stations_never_working_timeout.as_secs(), config.broken_stations_timeout.as_secs(), registry)?))
+                    Ok((false, prometheus_exporter::render(connection_readonly, config.broken_stations_never_working_timeout.as_secs(), config.broken_stations_timeout.as_secs(), registry)?))
                 }else{
                     Ok((true, ApiResponse::Locked("Exporter not enabled!".to_string())))
                 }
@@ -632,7 +650,7 @@ fn do_api_calls<A>(all_params: AllParameters,
             // Health check endpoint for Kubernetes HTTP probes  
             // Uses lightweight SELECT 1 query to verify database connectivity
             "health" => {
-                match connection_new.ping() {
+                match connection_readonly.ping() {
                     Ok(_) => Ok((false, ApiResponse::Text("OK".to_string()))),
                     Err(err) => {
                         error!("Health check failed - database ping error: {}", err);
@@ -669,21 +687,21 @@ fn do_api_calls<A>(all_params: AllParameters,
         let filter : Option<String> = None;
 
         match command {
-            "languages" => Ok((true,ApiLanguage::get_response(connection_new.get_extra("LanguageCache", "LanguageName", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
-            "countries" => Ok((true,ApiCountry::get_response(connection_new.get_countries(filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
-            "countrycodes" => Ok((true,encode_extra(connection_new.get_1_n("CountryCode", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "countrycode")?)),
-            "states" => Ok((true,encode_states(connection_new.get_states(None, filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
-            "codecs" => Ok((true,encode_extra(connection_new.get_1_n("Codec", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "codec")?)),
-            "tags" => Ok((true,encode_extra(connection_new.get_extra("TagCache", "TagName", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "tag")?)),
-            "stations" => Ok((true,Station::get_response(connection_new.get_stations_by_all(&all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
+            "languages" => Ok((true,ApiLanguage::get_response(connection_readonly.get_extra("LanguageCache", "LanguageName", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
+            "countries" => Ok((true,ApiCountry::get_response(connection_readonly.get_countries(filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
+            "countrycodes" => Ok((true,encode_extra(connection_readonly.get_1_n("CountryCode", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "countrycode")?)),
+            "states" => Ok((true,encode_states(connection_readonly.get_states(None, filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
+            "codecs" => Ok((true,encode_extra(connection_readonly.get_1_n("Codec", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "codec")?)),
+            "tags" => Ok((true,encode_extra(connection_readonly.get_extra("TagCache", "TagName", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "tag")?)),
+            "stations" => Ok((true,Station::get_response(connection_readonly.get_stations_by_all(&all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
             "servers" => Ok((true,dns_resolve(format)?)),
-            "stats" => Ok((true,encode_status(get_status(connection_new)?, format, &config.static_files_dir))),
-            "checks" => Ok((true,StationCheck::get_response(connection_new.get_checks(None, all_params.param_last_checkuuid, all_params.param_seconds, false, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(),format)?)),
-            "clicks" => Ok((true,StationClick::get_response(connection_new.get_clicks(None, all_params.param_last_clickuuid, all_params.param_seconds, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(),format)?)),
-            "checksteps" => Ok((true,StationCheckStep::get_response(connection_new.select_station_check_steps_by_stations(&all_params.param_uuids)?.drain(..).map(|x|x.into()).collect(), format)?)),
-            "add" => Ok((false,StationAddResult::from(connection_new.add_station_opt(all_params.param_name, all_params.param_url, all_params.param_homepage, all_params.param_favicon, all_params.param_countrycode, all_params.param_state, all_params.param_iso_3166_2, all_params.param_language, all_params.param_language_codes, all_params.param_tags, all_params.param_geo_lat, all_params.param_geo_long)).get_response(format)?)),
+            "stats" => Ok((true,encode_status(get_status(connection_readonly)?, format, &config.static_files_dir))),
+            "checks" => Ok((true,StationCheck::get_response(connection_readonly.get_checks(None, all_params.param_last_checkuuid, all_params.param_seconds, false, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(),format)?)),
+            "clicks" => Ok((true,StationClick::get_response(connection_readonly.get_clicks(None, all_params.param_last_clickuuid, all_params.param_seconds, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(),format)?)),
+            "checksteps" => Ok((true,StationCheckStep::get_response(connection_readonly.select_station_check_steps_by_stations(&all_params.param_uuids)?.drain(..).map(|x|x.into()).collect(), format)?)),
+            "add" => Ok((false,StationAddResult::from(connection_readwrite.add_station_opt(all_params.param_name, all_params.param_url, all_params.param_homepage, all_params.param_favicon, all_params.param_countrycode, all_params.param_state, all_params.param_iso_3166_2, all_params.param_language, all_params.param_language_codes, all_params.param_tags, all_params.param_geo_lat, all_params.param_geo_long)).get_response(format)?)),
             "config" => Ok((true,ApiConfig::get_response(config.into(),format)?)),
-            "streamingservers" => Ok((true,ApiStreamingServer::get_response(connection_new.get_streaming_servers(&all_params.param_order, all_params.param_reverse, all_params.param_offset, all_params.param_limit, all_params.param_hidebroken)?,format)?)),
+            "streamingservers" => Ok((true,ApiStreamingServer::get_response(connection_readonly.get_streaming_servers(&all_params.param_order, all_params.param_reverse, all_params.param_offset, all_params.param_limit, all_params.param_hidebroken)?,format)?)),
             _ => Ok((true,ApiResponse::NotFound)),
         }
     } else if items.len() == 4 {
@@ -693,28 +711,28 @@ fn do_api_calls<A>(all_params: AllParameters,
 
         // None => connection_new.get_1_n("Country", filter, param_order, param_reverse, param_hidebroken)?, format, "country")?,
         match command {
-            "languages" => Ok((true,ApiLanguage::get_response(connection_new.get_extra("LanguageCache", "LanguageName", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
-            "countries" => Ok((true,ApiCountry::get_response(connection_new.get_countries(Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
-            "countrycodes" => Ok((true,encode_extra(connection_new.get_1_n("CountryCode", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "countrycode")?)),
-            "codecs" => Ok((true,encode_extra(connection_new.get_1_n("Codec", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "codec")?)),
-            "tags" => Ok((true,encode_extra(connection_new.get_extra("TagCache", "TagName", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "tag")?)),
-            "states" => Ok((true,encode_states(connection_new.get_states(None, Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
-            "vote" => Ok((false,encode_message(connection_new.vote_for_station(&remote_ip, get_only_first_item(connection_new.get_station_by_uuid(parameter)?)), format)?)),
-            "url" => Ok((false,encode_station_url(connection_new, get_only_first_item(connection_new.get_station_by_uuid(parameter)?), &remote_ip, format, config.click_valid_timeout.as_secs(),registry)?)),
+            "languages" => Ok((true,ApiLanguage::get_response(connection_readonly.get_extra("LanguageCache", "LanguageName", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
+            "countries" => Ok((true,ApiCountry::get_response(connection_readonly.get_countries(Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
+            "countrycodes" => Ok((true,encode_extra(connection_readonly.get_1_n("CountryCode", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "countrycode")?)),
+            "codecs" => Ok((true,encode_extra(connection_readonly.get_1_n("Codec", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "codec")?)),
+            "tags" => Ok((true,encode_extra(connection_readonly.get_extra("TagCache", "TagName", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "tag")?)),
+            "states" => Ok((true,encode_states(connection_readonly.get_states(None, Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
+            "vote" => Ok((false,encode_message(connection_readonly.vote_for_station(&remote_ip, get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?)), format)?)),
+            "url" => Ok((false,encode_station_url(connection_readonly, get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?), &remote_ip, format, config.click_valid_timeout.as_secs(),registry)?)),
             "stations" => {
                 match parameter {
-                    "topvote" => Ok((true,Station::get_response(connection_new.get_stations_topvote(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "topclick" => Ok((true,Station::get_response(connection_new.get_stations_topclick(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "lastclick" => Ok((true,Station::get_response(connection_new.get_stations_lastclick(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "lastchange" => Ok((true,Station::get_response(connection_new.get_stations_lastchange(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "broken" => Ok((true,Station::get_response(connection_new.get_stations_broken(all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "changed" => Ok((true,encode_changes(connection_new.get_changes(None, all_params.param_last_changeuuid, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "byurl" => Ok((true,Station::get_response(connection_new.get_stations_by_column_multiple("Url", all_params.param_url,true,&all_params.param_order,all_params.param_reverse,
+                    "topvote" => Ok((true,Station::get_response(connection_readonly.get_stations_topvote(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                    "topclick" => Ok((true,Station::get_response(connection_readonly.get_stations_topclick(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                    "lastclick" => Ok((true,Station::get_response(connection_readonly.get_stations_lastclick(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                    "lastchange" => Ok((true,Station::get_response(connection_readonly.get_stations_lastchange(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                    "broken" => Ok((true,Station::get_response(connection_readonly.get_stations_broken(all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                    "changed" => Ok((true,encode_changes(connection_readonly.get_changes(None, all_params.param_last_changeuuid, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                    "byurl" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column_multiple("Url", all_params.param_url,true,&all_params.param_order,all_params.param_reverse,
                         all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "byserveruuid" => Ok((true,Station::get_response(connection_new.get_stations_by_server_uuids(all_params.param_uuids, &all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                    "byserveruuid" => Ok((true,Station::get_response(connection_readonly.get_stations_by_server_uuids(all_params.param_uuids, &all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
                     //"byserverurl" => Ok((true,Station::get_response(connection_new.get_stations_by_uuid(all_params.param_uuids)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "byuuid" => Ok((true,Station::get_response(connection_new.get_stations_by_uuid(all_params.param_uuids)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                    "search" => Ok((true,Station::get_response(connection_new.get_stations_advanced(all_params.param_name, all_params.param_name_exact, all_params.param_country,
+                    "byuuid" => Ok((true,Station::get_response(connection_readonly.get_stations_by_uuid(all_params.param_uuids)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                    "search" => Ok((true,Station::get_response(connection_readonly.get_stations_advanced(all_params.param_name, all_params.param_name_exact, all_params.param_country,
                         all_params.param_country_exact, all_params.param_countrycode, all_params.param_state, all_params.param_state_exact, all_params.param_language, all_params.param_language_exact, all_params.param_tag,
                         all_params.param_tag_exact, all_params.param_tag_list, all_params.param_codec, all_params.param_bitrate_min, all_params.param_bitrate_max, all_params.param_has_geo_info, all_params.param_has_extended_info, all_params.param_is_https,
                         all_params.param_geo_lat, all_params.param_geo_long, all_params.param_geo_distance,
@@ -725,13 +743,13 @@ fn do_api_calls<A>(all_params: AllParameters,
             },
             "streamingservers" => {
                 match parameter {
-                    "byserveruuid" => Ok((true,ApiStreamingServer::get_response(connection_new.get_streaming_servers_by_uuids(all_params.param_uuids, &all_params.param_order, all_params.param_reverse, all_params.param_offset, all_params.param_limit)?,format)?)),
-                    "bystationuuid" => Ok((true,ApiStreamingServer::get_response(connection_new.get_streaming_servers_by_station_uuids(all_params.param_uuids, &all_params.param_order, all_params.param_reverse, all_params.param_offset, all_params.param_limit)?,format)?)),
+                    "byserveruuid" => Ok((true,ApiStreamingServer::get_response(connection_readonly.get_streaming_servers_by_uuids(all_params.param_uuids, &all_params.param_order, all_params.param_reverse, all_params.param_offset, all_params.param_limit)?,format)?)),
+                    "bystationuuid" => Ok((true,ApiStreamingServer::get_response(connection_readonly.get_streaming_servers_by_station_uuids(all_params.param_uuids, &all_params.param_order, all_params.param_reverse, all_params.param_offset, all_params.param_limit)?,format)?)),
                     _ => Ok((true,ApiResponse::NotFound)),
                 }
             },
-            "checks" => Ok((true,StationCheck::get_response(connection_new.get_checks(Some(parameter.to_string()), all_params.param_last_checkuuid, all_params.param_seconds, true, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
-            "clicks" => Ok((true,StationClick::get_response(connection_new.get_clicks(Some(parameter.to_string()), all_params.param_last_clickuuid, all_params.param_seconds, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
+            "checks" => Ok((true,StationCheck::get_response(connection_readonly.get_checks(Some(parameter.to_string()), all_params.param_last_checkuuid, all_params.param_seconds, true, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
+            "clicks" => Ok((true,StationClick::get_response(connection_readonly.get_clicks(Some(parameter.to_string()), all_params.param_last_clickuuid, all_params.param_seconds, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
             _ => Ok((true,ApiResponse::NotFound)),
         }
     } else if items.len() == 5 {
@@ -744,35 +762,35 @@ fn do_api_calls<A>(all_params: AllParameters,
             let format = command;
             let command = parameter;
             match command {
-                "url" => Ok((false,encode_station_url(connection_new, get_only_first_item(connection_new.get_station_by_uuid(search)?), &remote_ip, format, config.click_valid_timeout.as_secs(), registry)?)),
+                "url" => Ok((false,encode_station_url(connection_readonly, get_only_first_item(connection_readonly.get_station_by_uuid(search)?), &remote_ip, format, config.click_valid_timeout.as_secs(), registry)?)),
                 _ => Ok((false,ApiResponse::NotFound)),
             }
         }else{
             match command {
-                "states" => Ok((true,encode_states(connection_new.get_states(Some(String::from(parameter)), Some(String::from(search)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
+                "states" => Ok((true,encode_states(connection_readonly.get_states(Some(String::from(parameter)), Some(String::from(search)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
                 
                 "stations" => {
                     match parameter {
-                        "topvote" => Ok((true,Station::get_response(connection_new.get_stations_topvote(all_params.param_hidebroken, all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "topclick" => Ok((true,Station::get_response(connection_new.get_stations_topclick(all_params.param_hidebroken, all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "lastclick" => Ok((true,Station::get_response(connection_new.get_stations_lastclick(all_params.param_hidebroken, all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "lastchange" => Ok((true,Station::get_response(connection_new.get_stations_lastchange(all_params.param_hidebroken, all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "broken" => Ok((true,Station::get_response(connection_new.get_stations_broken(all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "byname" => Ok((true,Station::get_response(connection_new.get_stations_by_column("Name", search.to_string(),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bynameexact" => Ok((true,Station::get_response(connection_new.get_stations_by_column("Name", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bycodec" => Ok((true,Station::get_response(connection_new.get_stations_by_column("Codec", search.to_string(),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bycodecexact" => Ok((true,Station::get_response(connection_new.get_stations_by_column("Codec", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bycountry" => Ok((true,Station::get_response(connection_new.get_stations_by_column("Country", search.to_string(),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bycountryexact" => Ok((true,Station::get_response(connection_new.get_stations_by_column("Country", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bycountrycodeexact" => Ok((true,Station::get_response(connection_new.get_stations_by_column("CountryCode", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bystate" => Ok((true,Station::get_response(connection_new.get_stations_by_column("Subcountry", search.to_string(),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bystateexact" => Ok((true,Station::get_response(connection_new.get_stations_by_column("Subcountry", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bytag" => Ok((true,Station::get_response(connection_new.get_stations_by_column_multiple("Tags", Some(search.to_string()),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bytagexact" => Ok((true,Station::get_response(connection_new.get_stations_by_column_multiple("Tags", Some(search.to_string()),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bylanguage" => Ok((true,Station::get_response(connection_new.get_stations_by_column_multiple("Language", Some(search.to_string()),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "bylanguageexact" => Ok((true,Station::get_response(connection_new.get_stations_by_column_multiple("Language", Some(search.to_string()),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "byuuid" => Ok((true,Station::get_response(connection_new.get_stations_by_column("StationUuid", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
-                        "changed" => Ok((true,encode_changes(connection_new.get_changes(Some(search.to_string()),all_params.param_last_changeuuid,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "topvote" => Ok((true,Station::get_response(connection_readonly.get_stations_topvote(all_params.param_hidebroken, all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "topclick" => Ok((true,Station::get_response(connection_readonly.get_stations_topclick(all_params.param_hidebroken, all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "lastclick" => Ok((true,Station::get_response(connection_readonly.get_stations_lastclick(all_params.param_hidebroken, all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "lastchange" => Ok((true,Station::get_response(connection_readonly.get_stations_lastchange(all_params.param_hidebroken, all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "broken" => Ok((true,Station::get_response(connection_readonly.get_stations_broken(all_params.param_offset, search.parse().unwrap_or(0))?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "byname" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("Name", search.to_string(),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bynameexact" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("Name", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bycodec" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("Codec", search.to_string(),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bycodecexact" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("Codec", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bycountry" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("Country", search.to_string(),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bycountryexact" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("Country", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bycountrycodeexact" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("CountryCode", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bystate" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("Subcountry", search.to_string(),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bystateexact" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("Subcountry", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bytag" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column_multiple("Tags", Some(search.to_string()),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bytagexact" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column_multiple("Tags", Some(search.to_string()),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bylanguage" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column_multiple("Language", Some(search.to_string()),false,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "bylanguageexact" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column_multiple("Language", Some(search.to_string()),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "byuuid" => Ok((true,Station::get_response(connection_readonly.get_stations_by_column("StationUuid", search.to_string(),true,&all_params.param_order,all_params.param_reverse,all_params.param_hidebroken,all_params.param_offset,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
+                        "changed" => Ok((true,encode_changes(connection_readonly.get_changes(Some(search.to_string()),all_params.param_last_changeuuid,all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
                         _ => Ok((true,ApiResponse::NotFound)),
                     }
                 },
