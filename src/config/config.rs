@@ -104,7 +104,7 @@ pub struct ConfigOptions {
     pub database: String,
 
     /// Database connection url
-    #[arg(long, env = "DATABASE_READONLY_URL", default_value = "mysql://radiouser:password@localhost/radio")]
+    #[arg(long, env = "DATABASE_READONLY_URL", default_value = "")]
     pub database_readonly: String,
 
     /// Listening host ip
