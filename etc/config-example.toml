@@ -57,6 +57,10 @@ no-migrations = false
 ## ============
 ## Enable the checking of stations
 #enable-check = false
+## Cyclically recheck stations
+#recheck-stations = false
+## Time to wait for rechecking a station
+#recheck-interval = "7days"
 ## Concurrent checks
 #concurrency = 10
 ## Batchsize of stations to get from the database at a time

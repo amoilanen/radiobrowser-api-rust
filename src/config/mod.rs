@@ -271,6 +271,8 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         api_max_limit: options.api_max_limit,
         enable_click_sync: options.enable_click_sync,
         enable_check_sync: options.enable_check_sync,
+        recheck_stations: options.recheck_stations,
+        recheck_interval: parse_duration(&options.recheck_interval)?,
         sub_command: ConfigSubCommand::None,
     };
     
@@ -336,6 +338,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> Result<
     update_config_bool(&toml_config, "allow-database-downgrade", &mut config.allow_database_downgrade)?;
     update_config_bool(&toml_config, "log-json", &mut config.log_json)?;
     update_config_bool(&toml_config, "enable-check", &mut config.enable_check)?;
+    update_config_bool(&toml_config, "recheck-stations", &mut config.recheck_stations)?;
     update_config_bool(&toml_config, "delete", &mut config.delete)?;
     update_config_bool(&toml_config, "server-info-check", &mut config.check_servers)?;
     update_config_bool(&toml_config, "enable-extract-favicon", &mut config.enable_extract_favicon)?;
@@ -347,6 +350,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> Result<
     update_config_duration(&toml_config, "update-caches-interval", &mut config.update_caches_interval)?;
     update_config_duration(&toml_config, "mirror-pull-interval", &mut config.mirror_pull_interval)?;
     update_config_duration(&toml_config, "refresh-config-interval", &mut config.refresh_config_interval)?;
+    update_config_duration(&toml_config, "recheck-interval", &mut config.recheck_interval)?;
     update_config_duration(&toml_config, "cleanup-interval", &mut config.cleanup_interval)?;
     update_config_duration(&toml_config, "pause", &mut config.pause)?;
     update_config_duration(&toml_config, "tcp-timeout", &mut config.tcp_timeout)?;

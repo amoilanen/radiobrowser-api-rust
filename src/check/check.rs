@@ -140,11 +140,17 @@ pub fn dbcheck<C>(
     favicon_size_min: usize,
     favicon_size_max: usize,
     favicon_size_optimum: usize,
+    recheck_stations: bool,
+    recheck_interval_hours: u64,
 ) -> Result<usize, Box<dyn std::error::Error>>
 where
     C: DbConnection,
 {
-    let stations = conn.get_stations_to_check(24, stations_count)?;
+    let stations = if recheck_stations {
+        conn.get_stations_to_check(recheck_interval_hours, stations_count)?
+    } else {
+        conn.get_unchecked_stations(stations_count)?
+    };
     let checked_count = stations.len();
     let agent = format!("{}/{}", crate_name!(), crate_version!());
 

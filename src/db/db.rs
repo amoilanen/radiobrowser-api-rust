@@ -40,7 +40,8 @@ pub trait DbConnection {
     fn get_language_count(&self) -> Result<u64, Box<dyn Error>>;
     fn get_click_count_last_hour(&self) -> Result<u64, Box<dyn Error>>;
     fn get_click_count_last_day(&self) -> Result<u64, Box<dyn Error>>;
-    fn get_stations_to_check(&mut self, hours: u32, itemcount: u32) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
+    fn get_stations_to_check(&mut self, hours: u64, itemcount: u32) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
+    fn get_unchecked_stations(&mut self, itemcount: u32) -> Result<Vec<DbStationItem>, Box<dyn Error>>;
     fn get_station_by_uuid(&self, id_str: &str) -> Result<Vec<DbStationItem>,Box<dyn Error>>;
     fn get_stations_by_uuid(&self, uuids: Vec<String>) -> Result<Vec<DbStationItem>,Box<dyn Error>>;
     fn get_stations_by_column_multiple(&self,column_name: &str,search: Option<String>,exact: bool,order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64) -> Result<Vec<DbStationItem>, Box<dyn Error>>;

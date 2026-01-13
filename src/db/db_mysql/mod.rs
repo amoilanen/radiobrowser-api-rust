@@ -850,9 +850,19 @@ impl DbConnection for MysqlConnection {
         self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL :hours HOUR", params!(hours))
     }
 
+    fn get_unchecked_stations(
+        &mut self,
+        itemcount: u32,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let query = format!("SELECT {columns} FROM Station WHERE LastLocalCheckTime IS NULL ORDER BY RAND() LIMIT {limit}", columns = MysqlConnection::COLUMNS, limit = itemcount);
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(query, ())?;
+        self.get_list_from_query_result(results)
+    }
+
     fn get_stations_to_check(
         &mut self,
-        hours: u32,
+        hours: u64,
         itemcount: u32,
     ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
         let query = format!("SELECT {columns} FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL {interval} HOUR ORDER BY RAND() LIMIT {limit}", columns = MysqlConnection::COLUMNS, interval = hours, limit = itemcount);

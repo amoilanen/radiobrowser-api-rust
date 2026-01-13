@@ -185,6 +185,8 @@ where
                 config.favicon_size_min,
                 config.favicon_size_max,
                 config.favicon_size_optimum,
+                config.recheck_stations,
+                config.recheck_interval.as_secs() / 3600,
             );
 
             match result {

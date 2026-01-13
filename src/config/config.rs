@@ -290,6 +290,14 @@ pub struct ConfigOptions {
     #[arg(long, env = "ENABLE_CHECK", default_value_t = false)]
     pub enable_check: bool,
 
+    /// Enable cyclical recheck of stations
+    #[arg(long, env = "ENABLE_RECHECK_STATIONS", default_value_t = false, action = clap::ArgAction::Set)]
+    pub recheck_stations: bool,
+
+    /// Database check pauses
+    #[arg(long, env = "RECHECK_INTERVAL", default_value = "7days")]
+    pub recheck_interval: String,
+
     /// Enable checking homepage for new icon
     #[arg(long, env = "ENABLE_EXTRACT_FAVICON", default_value_t = false)]
     pub enable_extract_favicon: bool,
@@ -414,5 +422,7 @@ pub struct Config {
     pub api_max_limit: u64,
     pub enable_click_sync: bool,
     pub enable_check_sync: bool,
+    pub recheck_stations: bool,
+    pub recheck_interval: Duration,
     pub sub_command: ConfigSubCommand,
 }
