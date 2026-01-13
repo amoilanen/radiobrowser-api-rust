@@ -52,6 +52,9 @@ pub fn load_main_config() -> Result<(), Box<dyn Error>> {
                     config::CliSubcommands::API => {
                         config.sub_command = ConfigSubCommand::API;
                     },
+                    config::CliSubcommands::CleanUpWorker => {
+                        config.sub_command = ConfigSubCommand::CleanUpWorker;
+                    },
                     config::CliSubcommands::Backup { dir } => {
                         let backup_dir = dir.clone().unwrap_or_else(|| {
                             match std::env::current_dir() {

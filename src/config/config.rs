@@ -56,7 +56,10 @@ pub enum CliSubcommands {
 
     /// Only server API
     API,
-    
+
+    /// Only do cleanup jobs
+    CleanUpWorker,
+
     /// Create a manual backup of all stations
     Backup {
         /// Directory to store the backup file
@@ -336,6 +339,7 @@ pub struct ConfigOptions {
 pub enum ConfigSubCommand {
     None,
     API,
+    CleanUpWorker,
     Migrate,
     ResetHistory,
     CleanHistory,
