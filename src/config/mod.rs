@@ -76,7 +76,10 @@ pub fn load_main_config() -> Result<(), Box<dyn Error>> {
             Ok(_) => {
                 trace!("Config loaded from file");
             },
-            Err(err) => warn!("Unable to load config file '{}': {}", cli_args.config_file, err),
+            Err(err) =>  {
+                eprintln!("Unable to load config file '{}': {}", cli_args.config_file, err);
+                std::process::exit(1);
+            }
         }
     }
     
