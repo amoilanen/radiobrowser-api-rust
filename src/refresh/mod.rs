@@ -1,4 +1,4 @@
-use crate::db::DbConnection;
+use crate::db::{DbConnection, DbConnectionWrite};
 use std;
 use std::collections::HashMap;
 
@@ -15,7 +15,7 @@ pub fn refresh_cache_items<C>(
     station_column_name: &str,
 ) -> Result<RefreshCacheStatus, Box<dyn std::error::Error>>
 where
-    C: DbConnection,
+    C: DbConnection + DbConnectionWrite,
 {
     let items_cached = pool.get_cached_items(cache_table_name, cache_column_name)?;
     let items_current = pool.get_stations_multi_items(station_column_name)?;
@@ -76,7 +76,7 @@ where
 
 pub fn refresh_all_caches<C>(pool: C) -> Result<(), Box<dyn std::error::Error>>
 where
-    C: DbConnection + Clone,
+    C: DbConnection + DbConnectionWrite + Clone,
 {
     trace!("REFRESH START");
     let tags = refresh_cache_items(pool.clone(), "TagCache", "TagName", "Tags")?;

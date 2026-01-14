@@ -516,6 +516,63 @@ impl DbConnectionWrite for MysqlConnection {
 
         Ok(())
     }
+
+    fn update_cache_item(
+        &self,
+        tag: &String,
+        count: u32,
+        count_working: u32,
+        table_name: &str,
+        column_name: &str,
+    ) -> Result<(), Box<dyn Error>> {
+        let query = format!(
+            r"UPDATE {table_name} SET StationCount=?, StationCountWorking=? WHERE {column_name}=?",
+            table_name = table_name,
+            column_name = column_name
+        );
+        self.pool
+            .get_conn()?
+            .exec_drop(query, (count, count_working, tag))?;
+        Ok(())
+    }
+
+    fn insert_to_cache(
+        &self,
+        tags: HashMap<&String, (u32, u32)>,
+        table_name: &str,
+        column_name: &str,
+    ) -> Result<(), Box<dyn Error>> {
+        let query = format!(
+            r"INSERT INTO {table_name}({column_name},StationCount,StationCountWorking) VALUES(?,?,?)",
+            table_name = table_name,
+            column_name = column_name
+        );
+        self.pool.get_conn()?.exec_batch(
+            query,
+            tags.iter().map(|item| (item.0, (item.1).0, (item.1).1)),
+        )?;
+        Ok(())
+    }
+
+    fn remove_from_cache(
+        &self,
+        tags: Vec<&String>,
+        table_name: &str,
+        column_name: &str,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut query = format!(
+            "DELETE FROM {table_name} WHERE {column_name}=''",
+            table_name = table_name,
+            column_name = column_name
+        );
+        for _ in 0..tags.len() {
+            query.push_str(" OR ");
+            query.push_str(column_name);
+            query.push_str("=?");
+        }
+        self.pool.get_conn()?.exec_drop(query, tags)?;
+        Ok(())
+    }
 }
 
 impl DbConnection for MysqlConnection {
@@ -2310,63 +2367,6 @@ impl DbConnection for MysqlConnection {
             items.insert(lower, (value, value_working));
         }
         Ok(items)
-    }
-
-    fn update_cache_item(
-        &self,
-        tag: &String,
-        count: u32,
-        count_working: u32,
-        table_name: &str,
-        column_name: &str,
-    ) -> Result<(), Box<dyn Error>> {
-        let query = format!(
-            r"UPDATE {table_name} SET StationCount=?, StationCountWorking=? WHERE {column_name}=?",
-            table_name = table_name,
-            column_name = column_name
-        );
-        self.pool
-            .get_conn()?
-            .exec_drop(query, (count, count_working, tag))?;
-        Ok(())
-    }
-
-    fn insert_to_cache(
-        &self,
-        tags: HashMap<&String, (u32, u32)>,
-        table_name: &str,
-        column_name: &str,
-    ) -> Result<(), Box<dyn Error>> {
-        let query = format!(
-            r"INSERT INTO {table_name}({column_name},StationCount,StationCountWorking) VALUES(?,?,?)",
-            table_name = table_name,
-            column_name = column_name
-        );
-        self.pool.get_conn()?.exec_batch(
-            query,
-            tags.iter().map(|item| (item.0, (item.1).0, (item.1).1)),
-        )?;
-        Ok(())
-    }
-
-    fn remove_from_cache(
-        &self,
-        tags: Vec<&String>,
-        table_name: &str,
-        column_name: &str,
-    ) -> Result<(), Box<dyn Error>> {
-        let mut query = format!(
-            "DELETE FROM {table_name} WHERE {column_name}=''",
-            table_name = table_name,
-            column_name = column_name
-        );
-        for _ in 0..tags.len() {
-            query.push_str(" OR ");
-            query.push_str(column_name);
-            query.push_str("=?");
-        }
-        self.pool.get_conn()?.exec_drop(query, tags)?;
-        Ok(())
     }
 
     fn vote_for_station(

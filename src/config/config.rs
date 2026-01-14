@@ -327,7 +327,7 @@ pub struct ConfigOptions {
     pub backup_keep_count: usize,
 
     /// Default number of entries to return in an API request
-    #[arg(long, env = "API_DEFAULT_LIMIT", default_value_t = 100)]
+    #[arg(long, env = "API_DEFAULT_LIMIT", default_value_t = 1000)]
     pub api_default_limit: u64,
 
     /// Absolute limit of entries to return in an API request, even if client wants more
