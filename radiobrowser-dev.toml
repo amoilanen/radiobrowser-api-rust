@@ -52,7 +52,7 @@ prometheus-exporter-prefix = "radio_browser"
 ## Stream check
 ## ============
 ## Enable the checking of stations
-enable-check = false
+enable-check = true
 ## Concurrent checks
 concurrency = 10
 ## Batchsize of stations to get from the database at a time
@@ -155,7 +155,9 @@ chunk-size-checks = 10000
 ## On values > 0 autodelete stations with same urls, order by clickcount DESC
 # max-duplicates = 0
 ## Mirror from these servers (list of URLs)
-# mirror = [
-#   "http://nl1.api.radio-browser.info",
-#   "http://de2.api.radio-browser.info"
-# ]
+mirror = [
+  "http://de1.api.radio-browser.info"
+]
+
+enable-click-sync = false
+enable-check-sync = false

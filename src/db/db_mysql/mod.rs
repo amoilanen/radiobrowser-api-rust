@@ -318,7 +318,7 @@ impl MysqlConnection {
 }
 
 impl DbConnectionWrite for MysqlConnection {
-        fn set_pull_server_lastid(
+    fn set_pull_server_lastid(
         &self,
         server: &str,
         lastid: &str,
@@ -454,6 +454,67 @@ impl DbConnectionWrite for MysqlConnection {
         transaction.commit()?;
 
         Ok(stationuuid)
+    }
+    
+    fn insert_streaming_servers(
+        &mut self,
+        items: Vec<DbStreamingServerNew>,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut conn = self.pool.get_conn()?;
+        let mut existing =
+            self.get_streaming_servers_by_url(items.iter().map(|item| item.url.clone()).collect())?;
+        let existing_urls: Vec<_> = existing.drain(..).map(|item| item.url).collect();
+        let query = "INSERT INTO StreamingServers (Uuid, Url, StatusUrl, CreatedAt, Error, Admin, Location, Software) VALUES (?,?,?,UTC_TIMESTAMP(),?,?,?,?)";
+        conn.exec_batch(
+            query,
+            items
+                .iter()
+                .filter(|item2| !existing_urls.contains(&item2.url))
+                .map(|item| {
+                    (
+                        Uuid::new_v4().as_hyphenated().to_string(),
+                        &item.url,
+                        &item.statusurl,
+                        &item.error,
+                        &item.admin,
+                        &item.location,
+                        &item.software,
+                    )
+                }),
+        )?;
+        Ok(())
+    }
+
+    fn update_streaming_servers(
+        &mut self,
+        items: Vec<DbStreamingServer>,
+    ) -> Result<(), Box<dyn Error>> {
+        let mut conn = self.pool.get_conn()?;
+        let query = "UPDATE StreamingServers SET Url=?,StatusUrl=?,Error=?,Admin=?,Location=?,Software=?,UpdatedAt=UTC_TIMESTAMP() WHERE Id=?";
+        conn.exec_batch(
+            query,
+            items.iter().map(|item| {
+                (
+                    &item.url,
+                    &item.statusurl,
+                    &item.error,
+                    &item.admin,
+                    &item.location,
+                    &item.software,
+                    item.id,
+                )
+            }),
+        )?;
+
+        let query = "UPDATE Station SET ServerUuid=:uuid WHERE UrlCache IS NOT NULL AND UrlCache LIKE CONCAT(:url, '%')";
+        conn.exec_batch(
+            query,
+            items
+                .iter()
+                .map(|item| params! {"uuid" => &item.uuid, "url" => &item.url}),
+        )?;
+
+        Ok(())
     }
 }
 
@@ -992,67 +1053,6 @@ impl DbConnection for MysqlConnection {
         } else {
             Ok(vec![])
         }
-    }
-
-    fn insert_streaming_servers(
-        &mut self,
-        items: Vec<DbStreamingServerNew>,
-    ) -> Result<(), Box<dyn Error>> {
-        let mut conn = self.pool.get_conn()?;
-        let mut existing =
-            self.get_streaming_servers_by_url(items.iter().map(|item| item.url.clone()).collect())?;
-        let existing_urls: Vec<_> = existing.drain(..).map(|item| item.url).collect();
-        let query = "INSERT INTO StreamingServers (Uuid, Url, StatusUrl, CreatedAt, Error, Admin, Location, Software) VALUES (?,?,?,UTC_TIMESTAMP(),?,?,?,?)";
-        conn.exec_batch(
-            query,
-            items
-                .iter()
-                .filter(|item2| !existing_urls.contains(&item2.url))
-                .map(|item| {
-                    (
-                        Uuid::new_v4().as_hyphenated().to_string(),
-                        &item.url,
-                        &item.statusurl,
-                        &item.error,
-                        &item.admin,
-                        &item.location,
-                        &item.software,
-                    )
-                }),
-        )?;
-        Ok(())
-    }
-
-    fn update_streaming_servers(
-        &mut self,
-        items: Vec<DbStreamingServer>,
-    ) -> Result<(), Box<dyn Error>> {
-        let mut conn = self.pool.get_conn()?;
-        let query = "UPDATE StreamingServers SET Url=?,StatusUrl=?,Error=?,Admin=?,Location=?,Software=?,UpdatedAt=UTC_TIMESTAMP() WHERE Id=?";
-        conn.exec_batch(
-            query,
-            items.iter().map(|item| {
-                (
-                    &item.url,
-                    &item.statusurl,
-                    &item.error,
-                    &item.admin,
-                    &item.location,
-                    &item.software,
-                    item.id,
-                )
-            }),
-        )?;
-
-        let query = "UPDATE Station SET ServerUuid=:uuid WHERE UrlCache IS NOT NULL AND UrlCache LIKE CONCAT(:url, '%')";
-        conn.exec_batch(
-            query,
-            items
-                .iter()
-                .map(|item| params! {"uuid" => &item.uuid, "url" => &item.url}),
-        )?;
-
-        Ok(())
     }
 
     fn get_station_by_uuid(&self, id_str: &str) -> Result<Vec<DbStationItem>, Box<dyn Error>> {

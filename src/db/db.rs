@@ -25,6 +25,8 @@ pub trait DbConnectionWrite {
 
     fn add_station_opt(&self, name: Option<String>, url: Option<String>, homepage: Option<String>, favicon: Option<String>,
         countrycode: Option<String>, state: Option<String>, iso_3166_2: Option<String>, language: Option<String>, languagecodes: Option<String>, tags: Option<String>, geo_lat: Option<f64>, geo_long: Option<f64>) -> Result<String, Box<dyn Error>>;
+    fn insert_streaming_servers(&mut self, items: Vec<DbStreamingServerNew>) -> Result<(), Box<dyn Error>>;
+    fn update_streaming_servers(&mut self, items: Vec<DbStreamingServer>) -> Result<(), Box<dyn Error>>;
 }
 
 pub trait DbConnection {
@@ -122,6 +124,4 @@ pub trait DbConnection {
     fn get_streaming_servers(&self, order: &str,reverse: bool,offset: u64,limit: u64, hidebroken: bool) -> Result<Vec<DbStreamingServer>, Box<dyn Error>>;
     fn get_streaming_servers_by_uuids(&self, uuids: Vec<String>, order: &str,reverse: bool,offset: u64,limit: u64) -> Result<Vec<DbStreamingServer>, Box<dyn Error>>;
     fn get_streaming_servers_by_station_uuids(&self, uuids: Vec<String>, order: &str,reverse: bool,offset: u64,limit: u64) -> Result<Vec<DbStreamingServer>, Box<dyn Error>>;
-    fn insert_streaming_servers(&mut self, items: Vec<DbStreamingServerNew>) -> Result<(), Box<dyn Error>>;
-    fn update_streaming_servers(&mut self, items: Vec<DbStreamingServer>) -> Result<(), Box<dyn Error>>;
 }

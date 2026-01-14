@@ -1,3 +1,4 @@
+use crate::db::DbConnectionWrite;
 use crate::db::models::DbStreamingServer;
 use crate::db::DbConnection;
 use icecast_stats::generate_icecast_stats_url;
@@ -19,15 +20,15 @@ fn single_check(server: &mut DbStreamingServer) -> Result<(), String> {
 }
 
 pub fn do_check<C>(
-    mut conn_new_style: C,
+    mut conn_readwrite: C,
     chunksize: u32,
     concurrency: usize,
 ) -> Result<(), Box<dyn std::error::Error>>
 where
-    C: DbConnection,
+    C: DbConnection + DbConnectionWrite,
 {
     trace!("do_check()");
-    let servers: Vec<DbStreamingServer> = conn_new_style.get_servers_to_check(24, chunksize)?;
+    let servers: Vec<DbStreamingServer> = conn_readwrite.get_servers_to_check(24, chunksize)?;
 
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(concurrency)
@@ -56,7 +57,7 @@ where
             .collect()
     });
 
-    conn_new_style.update_streaming_servers(updated_streaming_servers)?;
+    conn_readwrite.update_streaming_servers(updated_streaming_servers)?;
     trace!("do_check() finished");
 
     Ok(())

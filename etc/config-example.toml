@@ -166,6 +166,8 @@ no-migrations = false
 #max-duplicates = 0
 ## Enable syncing of click information when pulling from other RadioBrowser servers
 #enable-click-sync = true
+## Enable syncing of check information when pulling from other RadioBrowser servers
+#enable-check-sync = true
 ## Mirror from these servers (list of URLs)
 #mirror = [
 #  "http://nl1.api.radio-browser.info",

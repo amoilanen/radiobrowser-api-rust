@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.37] 2026-01-13
+### Added
+* Separate database url for readonly connections, this will help with scaling
+* CLI: separate worker mode
+* CONFIG: rechecking switch to enable/disable station rechecking
+
 ## [0.7.36] 2026-01-12
 ### Fixed
 * useragent config settings works now for av checks

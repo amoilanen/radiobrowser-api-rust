@@ -54,16 +54,16 @@ impl Display for MainError {
 
 impl Error for MainError {}
 
-fn start_cleanup_jobs<C: 'static>(conn: C)
+fn start_cleanup_jobs<C: 'static>(conn_readwrite: C)
 where
     C: DbConnection + DbConnectionWrite + Clone + Send,
 {
     thread::spawn(move || {
-        cleanup_jobs_loop(conn);
+        cleanup_jobs_loop(conn_readwrite);
     });
 }
 
-fn cleanup_jobs_loop<C: 'static>(conn: C)
+fn cleanup_jobs_loop<C: 'static>(conn_readwrite: C)
 where
     C: DbConnection + DbConnectionWrite + Clone + Send,
 {
@@ -113,7 +113,7 @@ where
             last_time_pull = Instant::now();
             let result = pull::pull_worker(
                 &client,
-                conn.clone(),
+                conn_readwrite.clone(),
                 &config.servers_pull,
                 config.chunk_size_changes,
                 config.chunk_size_checks,
@@ -146,7 +146,7 @@ where
             last_time_cleanup = Instant::now();
             let result = cleanup::do_cleanup(
                 config.delete,
-                conn.clone(),
+                conn_readwrite.clone(),
                 config.click_valid_timeout.as_secs(),
                 config.broken_stations_never_working_timeout.as_secs(),
                 config.broken_stations_timeout.as_secs(),
@@ -171,7 +171,7 @@ where
             once_refresh_caches = true;
             last_time_check = Instant::now();
             let result = check::dbcheck(
-                conn.clone(),
+                conn_readwrite.clone(),
                 &config.source,
                 &config.useragent,
                 config.concurrency,
@@ -197,7 +197,7 @@ where
             }
             if config.check_servers {
                 let result = checkserver::do_check(
-                    conn.clone(),
+                    conn_readwrite.clone(),
                     config.check_servers_chunksize,
                     config.concurrency,
                 );
@@ -217,7 +217,7 @@ where
         {
             once_refresh_caches = false;
             last_time_refresh_caches = Instant::now();
-            let result = refresh::refresh_all_caches(conn.clone());
+            let result = refresh::refresh_all_caches(conn_readwrite.clone());
             match result {
                 Ok(_) => {}
                 Err(err) => {
@@ -235,7 +235,7 @@ where
             last_time_backup = Instant::now();
 
             match backup::manage_backups(
-                &conn.clone(),
+                &conn_readwrite.clone(),
                 &config.backup_dir,
                 config.backup_max_age.as_secs(),
                 config.backup_keep_count,

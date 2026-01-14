@@ -3,6 +3,7 @@ use crate::check::favicon::get_best_icon;
 use crate::config::get_cache_tags_replace;
 use crate::config::get_cache_language_replace;
 use crate::config::get_cache_language_to_code;
+use crate::db::DbConnectionWrite;
 use crate::db::models::DbStationItem;
 use crate::db::models::DbStreamingServerNew;
 use crate::db::models::StationCheckItemNew;
@@ -144,7 +145,7 @@ pub fn dbcheck<C>(
     recheck_interval_hours: u64,
 ) -> Result<usize, Box<dyn std::error::Error>>
 where
-    C: DbConnection,
+    C: DbConnection + DbConnectionWrite,
 {
     let stations = if recheck_stations {
         conn.get_stations_to_check(recheck_interval_hours, stations_count)?
