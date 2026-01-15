@@ -1,12 +1,12 @@
 use crate::api::api_response::ApiResponse;
 use crate::api::data::StationHistoryCurrent;
 use crate::db::models::DbStationItem;
-use std::error::Error;
-use chrono::NaiveDateTime;
+use anyhow::Result;
 use chrono::DateTime;
-use chrono::Utc;
+use chrono::NaiveDateTime;
 use chrono::SecondsFormat;
-use serde::{Serialize,Deserialize};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationCachedInfo {
@@ -113,13 +113,13 @@ impl Station {
         };
     }
 
-    pub fn serialize_to_csv(entries: Vec<Station>) -> Result<String, Box<dyn Error>> {
+    pub fn serialize_to_csv(entries: Vec<Station>) -> Result<String> {
         let mut wtr = csv::Writer::from_writer(Vec::new());
 
         for entry in entries {
             wtr.serialize(entry)?;
         }
-        
+
         wtr.flush()?;
         let x: Vec<u8> = wtr.into_inner()?;
         Ok(String::from_utf8(x).unwrap_or("encoding error".to_string()))
@@ -155,7 +155,10 @@ impl Station {
             xml.attr_esc("votes", &station_votes_str)?;
             xml.attr_esc("lastchangetime", &entry.lastchangetime)?;
             if let Some(lastchangetime_iso8601) = &entry.lastchangetime_iso8601 {
-                xml.attr_esc("lastchangetime_iso8601", &lastchangetime_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true))?;
+                xml.attr_esc(
+                    "lastchangetime_iso8601",
+                    &lastchangetime_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
+                )?;
             }
             xml.attr_esc("codec", &entry.codec)?;
             let station_bitrate = format!("{}", entry.bitrate);
@@ -166,19 +169,31 @@ impl Station {
             xml.attr_esc("lastcheckok", &station_lastcheckok)?;
             xml.attr_esc("lastchecktime", &entry.lastchecktime)?;
             if let Some(lastchecktime_iso8601) = &entry.lastchecktime_iso8601 {
-                xml.attr_esc("lastchecktime_iso8601", &lastchecktime_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true))?;
+                xml.attr_esc(
+                    "lastchecktime_iso8601",
+                    &lastchecktime_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
+                )?;
             }
             xml.attr_esc("lastcheckoktime", &entry.lastcheckoktime)?;
             if let Some(lastcheckoktime_iso8601) = &entry.lastcheckoktime_iso8601 {
-                xml.attr_esc("lastcheckoktime_iso8601", &lastcheckoktime_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true))?;
+                xml.attr_esc(
+                    "lastcheckoktime_iso8601",
+                    &lastcheckoktime_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
+                )?;
             }
             xml.attr_esc("lastlocalchecktime", &entry.lastlocalchecktime)?;
             if let Some(lastlocalchecktime_iso8601) = &entry.lastlocalchecktime_iso8601 {
-                xml.attr_esc("lastlocalchecktime_iso8601", &lastlocalchecktime_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true))?;
+                xml.attr_esc(
+                    "lastlocalchecktime_iso8601",
+                    &lastlocalchecktime_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
+                )?;
             }
             xml.attr_esc("clicktimestamp", &entry.clicktimestamp)?;
             if let Some(clicktimestamp_iso8601) = &entry.clicktimestamp_iso8601 {
-                xml.attr_esc("clicktimestamp_iso8601", &clicktimestamp_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true))?;
+                xml.attr_esc(
+                    "clicktimestamp_iso8601",
+                    &clicktimestamp_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
+                )?;
             }
             let station_clickcount = format!("{}", entry.clickcount);
             xml.attr_esc("clickcount", &station_clickcount)?;
@@ -267,7 +282,7 @@ impl Station {
             xml.elem_text("title", &entry.name)?;
             xml.elem_text("location", &entry.url)?;
             xml.elem_text("image", &entry.favicon)?;
-            xml.elem_text("identifier", &format!("radiobrowser:{}",entry.stationuuid))?;
+            xml.elem_text("identifier", &format!("radiobrowser:{}", entry.stationuuid))?;
             xml.end_elem()?;
         }
         xml.end_elem()?;
@@ -400,7 +415,7 @@ impl Station {
         j
     }
 
-    pub fn get_response(list: Vec<Station>, format: &str) -> Result<ApiResponse, Box<dyn Error>> {
+    pub fn get_response(list: Vec<Station>, format: &str) -> Result<ApiResponse> {
         Ok(match format {
             "csv" => ApiResponse::Text(Station::serialize_to_csv(list)?),
             "json" => ApiResponse::Text(serde_json::to_string(&list)?),
@@ -416,10 +431,13 @@ impl Station {
 
 impl From<&StationHistoryCurrent> for Station {
     fn from(item: &StationHistoryCurrent) -> Self {
-        let lastchangetime_iso8601 = NaiveDateTime::parse_from_str(&item.lastchangetime, "%Y-%m-%d %H:%M:%S")
-            .ok()
-            .map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
-        
+        let lastchangetime_iso8601 =
+            NaiveDateTime::parse_from_str(&item.lastchangetime, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|x| {
+                    chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc)
+                });
+
         Station {
             changeuuid: item.changeuuid.clone(),
             stationuuid: item.stationuuid.clone(),
@@ -508,18 +526,30 @@ impl From<DbStationItem> for Station {
 
 impl From<StationV0> for Station {
     fn from(item: StationV0) -> Self {
-        let lastchangetime_iso8601 = NaiveDateTime::parse_from_str(&item.lastchangetime, "%Y-%m-%d %H:%M:%S")
-            .ok()
-            .map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
-        let clicktimestamp_iso8601 = NaiveDateTime::parse_from_str(&item.clicktimestamp, "%Y-%m-%d %H:%M:%S")
-            .ok()
-            .map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
-        let lastcheckoktime_iso8601 = NaiveDateTime::parse_from_str(&item.lastcheckoktime, "%Y-%m-%d %H:%M:%S")
-            .ok()
-            .map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
-        let lastchecktime_iso8601 = NaiveDateTime::parse_from_str(&item.lastchecktime, "%Y-%m-%d %H:%M:%S")
-            .ok()
-            .map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
+        let lastchangetime_iso8601 =
+            NaiveDateTime::parse_from_str(&item.lastchangetime, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|x| {
+                    chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc)
+                });
+        let clicktimestamp_iso8601 =
+            NaiveDateTime::parse_from_str(&item.clicktimestamp, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|x| {
+                    chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc)
+                });
+        let lastcheckoktime_iso8601 =
+            NaiveDateTime::parse_from_str(&item.lastcheckoktime, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|x| {
+                    chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc)
+                });
+        let lastchecktime_iso8601 =
+            NaiveDateTime::parse_from_str(&item.lastchecktime, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|x| {
+                    chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc)
+                });
 
         Station {
             changeuuid: item.changeuuid,

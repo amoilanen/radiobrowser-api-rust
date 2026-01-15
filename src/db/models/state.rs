@@ -1,5 +1,5 @@
-use std::error::Error;
-use serde::{Serialize,Deserialize};
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct State {
@@ -17,13 +17,13 @@ impl State {
         }
     }
 
-    pub fn serialize_state_list_csv(entries: Vec<State>) -> Result<String, Box<dyn Error>> {
+    pub fn serialize_state_list_csv(entries: Vec<State>) -> Result<String> {
         let mut wtr = csv::Writer::from_writer(Vec::new());
 
         for entry in entries {
             wtr.serialize(entry)?;
         }
-        
+
         wtr.flush()?;
         let x: Vec<u8> = wtr.into_inner()?;
         Ok(String::from_utf8(x).unwrap_or("encoding error".to_string()))

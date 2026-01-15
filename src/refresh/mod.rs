@@ -1,4 +1,5 @@
 use crate::db::{DbConnection, DbConnectionWrite};
+use anyhow::Result;
 use std;
 use std::collections::HashMap;
 
@@ -13,7 +14,7 @@ pub fn refresh_cache_items<C>(
     cache_table_name: &str,
     cache_column_name: &str,
     station_column_name: &str,
-) -> Result<RefreshCacheStatus, Box<dyn std::error::Error>>
+) -> Result<RefreshCacheStatus>
 where
     C: DbConnection + DbConnectionWrite,
 {
@@ -74,7 +75,7 @@ where
     })
 }
 
-pub fn refresh_all_caches<C>(pool: C) -> Result<(), Box<dyn std::error::Error>>
+pub fn refresh_all_caches<C>(pool: C) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite + Clone,
 {

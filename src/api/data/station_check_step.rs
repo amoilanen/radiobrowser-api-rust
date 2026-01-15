@@ -1,9 +1,9 @@
 use crate::api::api_response::ApiResponse;
 use crate::db::models::StationCheckStepItem;
+use anyhow::Result;
 use chrono::DateTime;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use std::error::Error;
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationCheckStep {
@@ -18,9 +18,7 @@ pub struct StationCheckStep {
 }
 
 impl StationCheckStep {
-    pub fn serialize_station_checks_csv(
-        entries: Vec<StationCheckStep>,
-    ) -> Result<String, Box<dyn Error>> {
+    pub fn serialize_station_checks_csv(entries: Vec<StationCheckStep>) -> Result<String> {
         let mut wtr = csv::Writer::from_writer(Vec::new());
 
         for entry in entries {
@@ -58,10 +56,7 @@ impl StationCheckStep {
         Ok(String::from_utf8(xml.into_inner()).unwrap_or("encoding error".to_string()))
     }
 
-    pub fn get_response(
-        list: Vec<StationCheckStep>,
-        format: &str,
-    ) -> Result<ApiResponse, Box<dyn Error>> {
+    pub fn get_response(list: Vec<StationCheckStep>, format: &str) -> Result<ApiResponse> {
         Ok(match format {
             "csv" => ApiResponse::Text(StationCheckStep::serialize_station_checks_csv(list)?),
             "json" => ApiResponse::Text(serde_json::to_string(&list)?),

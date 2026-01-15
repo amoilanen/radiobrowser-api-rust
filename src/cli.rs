@@ -2,7 +2,7 @@ use crate::db::DbConnection;
 use crate::db::DbConnectionWrite;
 use crate::db::MysqlConnection;
 use crate::db::models::StationHistoryItem;
-use std::error::Error;
+use anyhow::Result;
 
 fn change_duplicated(item1: &StationHistoryItem, item2: &StationHistoryItem) -> bool {
     if item1.countrycode.eq(&item2.countrycode)
@@ -22,10 +22,7 @@ fn change_duplicated(item1: &StationHistoryItem, item2: &StationHistoryItem) -> 
     false
 }
 
-pub fn delete_duplicate_changes(
-    conn: &mut MysqlConnection,
-    min_change_count: u32,
-) -> Result<(), Box<dyn Error>> {
+pub fn delete_duplicate_changes(conn: &mut MysqlConnection, min_change_count: u32) -> Result<()> {
     debug!("delete_duplicate_changes({})", min_change_count);
     let station_uuids = conn.get_stations_uuid_order_by_changes(min_change_count)?;
     let mut change_uuid_to_delete = vec![];
@@ -75,7 +72,7 @@ pub fn delete_duplicate_changes(
     Ok(())
 }
 
-pub fn resethistory<A>(conn: &mut A) -> Result<(), mysql::Error>
+pub fn resethistory<A>(conn: &mut A) -> Result<()>
 where
     A: DbConnection + DbConnectionWrite,
 {

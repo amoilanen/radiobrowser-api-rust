@@ -1,8 +1,8 @@
 use crate::api::api_response::ApiResponse;
 use crate::config::convert_language_to_code;
 use crate::db::models::ExtraInfo;
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::error::Error;
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiLanguage {
@@ -20,7 +20,7 @@ impl ApiLanguage {
         }
     }
 
-    pub fn get_response<I, P>(list: I, format: &str) -> Result<ApiResponse, Box<dyn Error>>
+    pub fn get_response<I, P>(list: I, format: &str) -> Result<ApiResponse>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiLanguage>,
@@ -34,7 +34,7 @@ impl ApiLanguage {
         })
     }
 
-    fn serialize_to_json<I, P>(entries: I) -> Result<String, Box<dyn Error>>
+    fn serialize_to_json<I, P>(entries: I) -> Result<String>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiLanguage>,
@@ -43,7 +43,7 @@ impl ApiLanguage {
         Ok(serde_json::to_string(&list)?)
     }
 
-    fn serialize_to_csv<I, P>(entries: I) -> Result<String, Box<dyn Error>>
+    fn serialize_to_csv<I, P>(entries: I) -> Result<String>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiLanguage>,

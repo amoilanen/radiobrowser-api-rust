@@ -1,6 +1,7 @@
 use crate::db::db_mysql::simple_migrate::Migrations;
+use anyhow::Result;
 
-pub fn load_migrations<'a>(pool: &'a mysql::Pool) -> Result<Migrations<'a>, Box<dyn std::error::Error>> {
+pub fn load_migrations<'a>(pool: &'a mysql::Pool) -> Result<Migrations<'a>> {
     let mut migrations = Migrations::new(pool);
     migrations.add_migration("20190104_014300_CreateStation",
 r#"CREATE TABLE `Station` (

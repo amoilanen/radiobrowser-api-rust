@@ -1,12 +1,12 @@
-use chrono::NaiveDateTime;
-use chrono::Utc;
-use chrono::DateTime;
-use chrono::SecondsFormat;
 use crate::api::api_response::ApiResponse;
 use crate::db::models::StationCheckItem;
+use anyhow::Result;
+use chrono::DateTime;
+use chrono::NaiveDateTime;
+use chrono::SecondsFormat;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
 use std::convert::TryFrom;
-use std::error::Error;
-use serde::{Serialize,Deserialize};
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationCheckV0 {
@@ -44,7 +44,7 @@ pub struct StationCheck {
     pub favicon: Option<String>,
     pub loadbalancer: Option<String>,
     pub do_not_index: Option<u8>,
-    
+
     pub countrysubdivisioncode: Option<String>,
     pub server_software: Option<String>,
     pub sampling: Option<u32>,
@@ -78,7 +78,7 @@ impl StationCheck {
         favicon: Option<String>,
         loadbalancer: Option<String>,
         do_not_index: Option<u8>,
-        
+
         countrysubdivisioncode: Option<String>,
         server_software: Option<String>,
         sampling: Option<u32>,
@@ -122,13 +122,13 @@ impl StationCheck {
         }
     }
 
-    pub fn serialize_station_checks_csv(entries: Vec<StationCheck>) -> Result<String, Box<dyn Error>> {
+    pub fn serialize_station_checks_csv(entries: Vec<StationCheck>) -> Result<String> {
         let mut wtr = csv::Writer::from_writer(Vec::new());
 
         for entry in entries {
             wtr.serialize(entry)?;
         }
-        
+
         wtr.flush()?;
         let x: Vec<u8> = wtr.into_inner()?;
         Ok(String::from_utf8(x).unwrap_or("encoding error".to_string()))
@@ -148,11 +148,17 @@ impl StationCheck {
             xml.attr_esc("ok", &entry.ok.to_string())?;
             xml.attr_esc("urlcache", &entry.urlcache)?;
             if let Some(timestamp_iso8601) = entry.timestamp_iso8601 {
-                xml.attr_esc("timestamp_iso8601", &timestamp_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true))?;
+                xml.attr_esc(
+                    "timestamp_iso8601",
+                    &timestamp_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
+                )?;
             }
             xml.attr_esc("timestamp", &entry.timestamp)?;
 
-            xml.attr_esc("metainfo_overrides_database", &entry.metainfo_overrides_database.unwrap_or(0).to_string())?;
+            xml.attr_esc(
+                "metainfo_overrides_database",
+                &entry.metainfo_overrides_database.unwrap_or(0).to_string(),
+            )?;
             xml.attr_esc("public", &entry.public.unwrap_or(0).to_string())?;
             xml.attr_esc("name", &entry.name.unwrap_or_default())?;
             xml.attr_esc("description", &entry.description.unwrap_or_default())?;
@@ -162,8 +168,14 @@ impl StationCheck {
             xml.attr_esc("favicon", &entry.favicon.unwrap_or_default())?;
             xml.attr_esc("countrycode", &entry.countrycode.unwrap_or_default())?;
 
-            xml.attr_esc("countrysubdivisioncode", &entry.countrysubdivisioncode.unwrap_or_default())?;
-            xml.attr_esc("server_software", &entry.server_software.unwrap_or_default())?;
+            xml.attr_esc(
+                "countrysubdivisioncode",
+                &entry.countrysubdivisioncode.unwrap_or_default(),
+            )?;
+            xml.attr_esc(
+                "server_software",
+                &entry.server_software.unwrap_or_default(),
+            )?;
             xml.attr_esc("sampling", &entry.sampling.unwrap_or(0).to_string())?;
             xml.attr_esc("timing_ms", &entry.timing_ms.unwrap_or(0).to_string())?;
             xml.attr_esc("languagecodes", &entry.languagecodes.unwrap_or_default())?;
@@ -182,7 +194,7 @@ impl StationCheck {
         Ok(String::from_utf8(xml.into_inner()).unwrap_or("encoding error".to_string()))
     }
 
-    pub fn get_response(list: Vec<StationCheck>, format: &str) -> Result<ApiResponse, Box<dyn Error>> {
+    pub fn get_response(list: Vec<StationCheck>, format: &str) -> Result<ApiResponse> {
         Ok(match format {
             "csv" => ApiResponse::Text(StationCheck::serialize_station_checks_csv(list)?),
             "json" => ApiResponse::Text(serde_json::to_string(&list)?),
@@ -198,7 +210,7 @@ impl TryFrom<StationCheckV0> for StationCheck {
     fn try_from(item: StationCheckV0) -> Result<Self, Self::Error> {
         let timestamp_iso8601 = NaiveDateTime::parse_from_str(&item.timestamp, "%Y-%m-%d %H:%M:%S")
             .ok()
-            .map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
+            .map(|x| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
 
         Ok(StationCheck {
             stationuuid: item.stationuuid,
@@ -211,7 +223,7 @@ impl TryFrom<StationCheckV0> for StationCheck {
             timestamp_iso8601,
             timestamp: item.timestamp,
             urlcache: item.urlcache,
-            
+
             metainfo_overrides_database: None,
             public: None,
             name: None,
@@ -248,9 +260,12 @@ impl From<StationCheckItem> for StationCheck {
             item.check_time_iso8601,
             item.check_time,
             item.url,
-
-            if item.metainfo_overrides_database {Some(1)} else {Some(0)},
-            item.public.map(|x| if x {1} else {0}),
+            if item.metainfo_overrides_database {
+                Some(1)
+            } else {
+                Some(0)
+            },
+            item.public.map(|x| if x { 1 } else { 0 }),
             item.name,
             item.description,
             item.tags,
@@ -258,8 +273,7 @@ impl From<StationCheckItem> for StationCheck {
             item.homepage,
             item.favicon,
             item.loadbalancer,
-            item.do_not_index.map(|x| if x {1} else {0}),
-
+            item.do_not_index.map(|x| if x { 1 } else { 0 }),
             item.countrysubdivisioncode,
             item.server_software,
             item.sampling,

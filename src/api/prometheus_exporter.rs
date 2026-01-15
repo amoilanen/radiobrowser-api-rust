@@ -1,10 +1,10 @@
 use crate::api::api_response::ApiResponse;
 use crate::db::DbConnection;
+use anyhow::Result;
 use prometheus::{
     Encoder, HistogramVec, IntCounter, IntCounterVec, IntGauge, Registry, TextEncoder,
 };
 use std::convert::TryInto;
-use std::error::Error;
 
 #[derive(Clone)]
 pub struct RegistryLinks {
@@ -26,7 +26,7 @@ pub struct RegistryLinks {
     pub language_count: IntGauge,
 }
 
-pub fn create_registry(prefix: &str) -> Result<RegistryLinks, Box<dyn Error>> {
+pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
     // Create a Counter.
     let timer = register_histogram_vec!("timer", "Timer for the api", &["method"])?;
     let api_calls = IntCounterVec::new(
@@ -96,7 +96,7 @@ pub fn render<A>(
     broken_stations_never_working_timeout: u64,
     broken_stations_timeout: u64,
     registry: RegistryLinks,
-) -> Result<ApiResponse, Box<dyn std::error::Error>>
+) -> Result<ApiResponse>
 where
     A: DbConnection,
 {

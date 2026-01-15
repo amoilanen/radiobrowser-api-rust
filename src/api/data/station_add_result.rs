@@ -1,6 +1,6 @@
 use crate::api::api_response::ApiResponse;
-use std::error::Error;
-use serde::{Serialize,Deserialize};
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 pub struct StationAddResult {
@@ -40,14 +40,14 @@ impl StationAddResult {
         Ok(String::from_utf8(xml.into_inner()).unwrap_or("encoding error".to_string()))
     }
 
-    pub fn from(result: Result<String, Box<dyn Error>>) -> StationAddResult {
+    pub fn from(result: Result<String>) -> StationAddResult {
         match result {
             Ok(res) => StationAddResult::new_ok(res),
             Err(err) => StationAddResult::new_err(&err.to_string()),
         }
     }
 
-    pub fn get_response(&self, format: &str) -> Result<ApiResponse, Box<dyn Error>> {
+    pub fn get_response(&self, format: &str) -> Result<ApiResponse> {
         Ok(match format {
             "json" => ApiResponse::Text(serde_json::to_string(&self)?),
             "xml" => ApiResponse::Text(self.serialize_xml()?),

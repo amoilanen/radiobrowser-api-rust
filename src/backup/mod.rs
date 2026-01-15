@@ -1,10 +1,10 @@
 use crate::api::data::StationExport;
 use crate::db::DbConnection;
+use anyhow::Result;
 use chrono::{DateTime, NaiveDateTime, Utc};
-use flate2::write::GzEncoder;
 use flate2::Compression;
+use flate2::write::GzEncoder;
 use regex::Regex;
-use std::error::Error;
 use std::fs::{self, File};
 use std::io::Write;
 use std::os::unix::fs as unix_fs;
@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 pub fn export_stations_to_json<P: AsRef<Path>, C: DbConnection>(
     conn: &C,
     filepath: P,
-) -> Result<usize, Box<dyn Error>> {
+) -> Result<usize> {
     // Get all stations from database
     debug!("Starting station export to gzipped JSON");
     let stations = conn.get_stations_basic_by_all()?;
@@ -85,24 +85,24 @@ fn parse_timestamp_from_filename(filename: &str, prefix: &str) -> Option<DateTim
     // Create a regex pattern to match the timestamp in the filename
     // This assumes format: prefixYYYYMMDD_HHMMSS.extension
     let regex_pattern = format!(r"{}(\d{{8}})_(\d{{6}})", prefix);
-    
+
     if let Ok(re) = Regex::new(&regex_pattern) {
         if let Some(captures) = re.captures(filename) {
             if captures.len() >= 3 {
                 let date_part = captures.get(1).unwrap().as_str(); // YYYYMMDD
                 let time_part = captures.get(2).unwrap().as_str(); // HHMMSS
-                
+
                 // Try to parse the date and time parts
                 if let Ok(dt) = NaiveDateTime::parse_from_str(
                     &format!("{}{}", date_part, time_part),
-                    "%Y%m%d%H%M%S"
+                    "%Y%m%d%H%M%S",
                 ) {
                     return Some(DateTime::from_naive_utc_and_offset(dt, Utc));
                 }
             }
         }
     }
-    
+
     None
 }
 
@@ -119,7 +119,7 @@ fn parse_timestamp_from_filename(filename: &str, prefix: &str) -> Option<DateTim
 pub fn create_manual_backup<P: AsRef<Path>, C: DbConnection>(
     conn: &C,
     output_dir: P,
-) -> Result<PathBuf, Box<dyn Error>> {
+) -> Result<PathBuf> {
     let backup_dir = output_dir.as_ref();
 
     // Create backup directory if it doesn't exist
@@ -162,7 +162,7 @@ pub fn manage_backups<P: AsRef<Path>, C: DbConnection>(
     backup_dir: P,
     max_age: u64,
     max_backups: usize,
-) -> Result<Option<PathBuf>, Box<dyn Error>> {
+) -> Result<Option<PathBuf>> {
     let backup_dir_path = backup_dir.as_ref();
 
     // Create backup directory if it doesn't exist
@@ -181,7 +181,7 @@ pub fn manage_backups<P: AsRef<Path>, C: DbConnection>(
 
     // Track station count for the new backup if we create one
     let mut new_station_count: Option<usize> = None;
-    
+
     // Check if we need to create a new backup
     let new_backup_path = if needs_new_backup(&backups, max_age)? {
         // Create new backup
@@ -191,7 +191,11 @@ pub fn manage_backups<P: AsRef<Path>, C: DbConnection>(
         // Export stations and get count
         let station_count = export_stations_to_json(conn, &new_backup_path)?;
         new_station_count = Some(station_count);
-        debug!("Created new backup with {} stations: {}", station_count, new_backup_path.display());
+        debug!(
+            "Created new backup with {} stations: {}",
+            station_count,
+            new_backup_path.display()
+        );
 
         // Create or update 'latest' symbolic link
         let latest_link_path = backup_dir_path.join("radiobrowser_stations_latest.json.gz");
@@ -199,11 +203,14 @@ pub fn manage_backups<P: AsRef<Path>, C: DbConnection>(
             // Remove existing symlink
             fs::remove_file(&latest_link_path)?;
         }
-        
+
         // Create new symlink (Unix-only)
         unix_fs::symlink(&filename, &latest_link_path)?;
-        
-        debug!("Updated 'latest' symbolic link: {}", latest_link_path.display());
+
+        debug!(
+            "Updated 'latest' symbolic link: {}",
+            latest_link_path.display()
+        );
 
         // Add new backup to the list
         backups.insert(
@@ -221,17 +228,24 @@ pub fn manage_backups<P: AsRef<Path>, C: DbConnection>(
 
     // Rotate backups if needed
     let rotated_count = rotate_backups(backups, max_backups)?;
-    
+
     // Log summary of backup operations
     match &new_backup_path {
         Some(path) => {
             // Use the station count we already saved
-            info!("Backup management completed: Created new backup at {} with {} stations, rotated {} old backups", 
-                 path.display(), new_station_count.unwrap_or(0), rotated_count);
-        },
+            info!(
+                "Backup management completed: Created new backup at {} with {} stations, rotated {} old backups",
+                path.display(),
+                new_station_count.unwrap_or(0),
+                rotated_count
+            );
+        }
         None => {
             if rotated_count > 0 {
-                info!("Backup management completed: No new backup needed, rotated {} old backups", rotated_count);
+                info!(
+                    "Backup management completed: No new backup needed, rotated {} old backups",
+                    rotated_count
+                );
             } else {
                 debug!("Backup management completed: No new backup needed, no backups rotated");
             }
@@ -242,10 +256,7 @@ pub fn manage_backups<P: AsRef<Path>, C: DbConnection>(
 }
 
 /// Checks if a new backup needs to be created based on the age of the most recent backup
-fn needs_new_backup(
-    backups: &[BackupFileInfo],
-    max_age_seconds: u64,
-) -> Result<bool, Box<dyn Error>> {
+fn needs_new_backup(backups: &[BackupFileInfo], max_age_seconds: u64) -> Result<bool> {
     if backups.is_empty() {
         // No backups exist, create one
         return Ok(true);
@@ -254,13 +265,13 @@ fn needs_new_backup(
     // Check the age of the most recent backup
     let now = Utc::now();
     let latest_backup = &backups[0]; // Backups are sorted with newest first
-    
+
     let duration = now.signed_duration_since(latest_backup.timestamp);
     Ok(duration.num_seconds() as u64 > max_age_seconds)
 }
 
 /// Find all existing backups in the directory matching the prefix
-fn find_existing_backups(dir: &Path, prefix: &str, extension: &str) -> Result<Vec<BackupFileInfo>, Box<dyn Error>> {
+fn find_existing_backups(dir: &Path, prefix: &str, extension: &str) -> Result<Vec<BackupFileInfo>> {
     let mut backups = Vec::new();
 
     if !dir.exists() {
@@ -275,17 +286,14 @@ fn find_existing_backups(dir: &Path, prefix: &str, extension: &str) -> Result<Ve
                 if filename.contains("latest") {
                     continue;
                 }
-                
+
                 // Match the pattern using a simple check
                 if filename.starts_with(&prefix[..prefix.len() - 1])
                     && filename.ends_with(extension)
                 {
                     // Try to parse the date from the filename
                     if let Some(timestamp) = parse_timestamp_from_filename(filename, prefix) {
-                        backups.push(BackupFileInfo { 
-                            path, 
-                            timestamp
-                        });
+                        backups.push(BackupFileInfo { path, timestamp });
                     } else {
                         // Skip files that don't match our timestamp format
                         debug!("Skipping file with invalid timestamp format: {}", filename);
@@ -300,7 +308,7 @@ fn find_existing_backups(dir: &Path, prefix: &str, extension: &str) -> Result<Ve
 
 /// Rotate backups, removing the oldest ones until we're under the max limit
 /// Returns the number of backups that were removed
-fn rotate_backups(backups: Vec<BackupFileInfo>, max_backups: usize) -> Result<usize, Box<dyn Error>> {
+fn rotate_backups(backups: Vec<BackupFileInfo>, max_backups: usize) -> Result<usize> {
     if backups.len() <= max_backups {
         return Ok(0);
     }

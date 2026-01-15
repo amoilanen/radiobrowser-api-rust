@@ -1,8 +1,9 @@
+use crate::db::DbConnection;
 use crate::db::DbConnectionWrite;
 use crate::db::models::DbStreamingServer;
-use crate::db::DbConnection;
-use icecast_stats::generate_icecast_stats_url;
+use anyhow::Result;
 use icecast_stats::IcecastStatsRoot;
+use icecast_stats::generate_icecast_stats_url;
 use rayon::prelude::*;
 use reqwest::blocking::get;
 use url::Url;
@@ -19,11 +20,7 @@ fn single_check(server: &mut DbStreamingServer) -> Result<(), String> {
     Ok(())
 }
 
-pub fn do_check<C>(
-    mut conn_readwrite: C,
-    chunksize: u32,
-    concurrency: usize,
-) -> Result<(), Box<dyn std::error::Error>>
+pub fn do_check<C>(mut conn_readwrite: C, chunksize: u32, concurrency: usize) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
 {

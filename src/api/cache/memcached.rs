@@ -1,6 +1,6 @@
 //use super::generic_cache::GenericCache;
+use anyhow::Result;
 use memcache;
-use std::error::Error;
 
 #[derive(Debug, Clone)]
 pub struct MemcachedCache {
@@ -12,12 +12,12 @@ impl MemcachedCache {
     pub fn new(cache_url: String, ttl: u16) -> Self {
         MemcachedCache { cache_url, ttl }
     }
-    fn get_internal(&self, key: &str) -> Result<Option<String>, Box<dyn Error>> {
+    fn get_internal(&self, key: &str) -> Result<Option<String>> {
         let client = memcache::Client::connect(self.cache_url.clone())?;
         let result = client.get(key)?;
         Ok(result)
     }
-    fn set_internal(&mut self, key: &str, value: &str, expire: u16) -> Result<(), Box<dyn Error>> {
+    fn set_internal(&mut self, key: &str, value: &str, expire: u16) -> Result<()> {
         let client = memcache::Client::connect(self.cache_url.clone())?;
         client.set(key, value, expire.into())?;
         Ok(())

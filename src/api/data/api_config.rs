@@ -1,7 +1,7 @@
 use crate::api::api_response::ApiResponse;
 use crate::config::Config;
-use std::error::Error;
-use serde::{Serialize,Deserialize};
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiConfig {
@@ -92,15 +92,21 @@ impl ApiConfig {
         xml.elem_text("api_threads", &config.api_threads.to_string())?;
         xml.elem_text("cache_type", &config.cache_type.to_string())?;
         xml.elem_text("cache_ttl", &config.cache_ttl.to_string())?;
-        xml.elem_text("language_replace_filepath", &config.language_replace_filepath)?;
-        xml.elem_text("language_to_code_filepath", &config.language_to_code_filepath)?;
+        xml.elem_text(
+            "language_replace_filepath",
+            &config.language_replace_filepath,
+        )?;
+        xml.elem_text(
+            "language_to_code_filepath",
+            &config.language_to_code_filepath,
+        )?;
         xml.end_elem()?;
         xml.close()?;
         xml.flush()?;
         Ok(String::from_utf8(xml.into_inner()).unwrap_or("encoding error".to_string()))
     }
 
-    pub fn get_response(config: ApiConfig, format: &str) -> Result<ApiResponse, Box<dyn Error>> {
+    pub fn get_response(config: ApiConfig, format: &str) -> Result<ApiResponse> {
         Ok(match format {
             "json" => ApiResponse::Text(serde_json::to_string(&config)?),
             "xml" => ApiResponse::Text(ApiConfig::serialize_config(config)?),

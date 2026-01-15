@@ -1,10 +1,10 @@
-use chrono::NaiveDateTime;
 use crate::db::models::StationHistoryItem;
+use anyhow::Result;
 use celes::Country;
-use std::error::Error;
-use serde::{Serialize,Deserialize};
 use chrono::DateTime;
+use chrono::NaiveDateTime;
 use chrono::Utc;
+use serde::{Deserialize, Serialize};
 
 #[derive(PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub struct StationHistoryV0 {
@@ -47,9 +47,12 @@ pub struct StationHistoryCurrent {
 
 impl From<StationHistoryV0> for StationHistoryCurrent {
     fn from(item: StationHistoryV0) -> Self {
-        let lastchangetime_iso8601 = NaiveDateTime::parse_from_str(&item.lastchangetime, "%Y-%m-%d %H:%M:%S")
-            .ok()
-            .map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
+        let lastchangetime_iso8601 =
+            NaiveDateTime::parse_from_str(&item.lastchangetime, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|x| {
+                    chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc)
+                });
 
         StationHistoryCurrent {
             changeuuid: item.changeuuid,
@@ -76,9 +79,12 @@ impl From<StationHistoryV0> for StationHistoryCurrent {
 
 impl From<&StationHistoryV0> for StationHistoryCurrent {
     fn from(item: &StationHistoryV0) -> Self {
-        let lastchangetime_iso8601 = NaiveDateTime::parse_from_str(&item.lastchangetime, "%Y-%m-%d %H:%M:%S")
-            .ok()
-            .map(|x|chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc));
+        let lastchangetime_iso8601 =
+            NaiveDateTime::parse_from_str(&item.lastchangetime, "%Y-%m-%d %H:%M:%S")
+                .ok()
+                .map(|x| {
+                    chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(x, chrono::Utc)
+                });
 
         StationHistoryCurrent {
             changeuuid: item.changeuuid.clone(),
@@ -104,13 +110,13 @@ impl From<&StationHistoryV0> for StationHistoryCurrent {
 }
 
 impl StationHistoryCurrent {
-    pub fn serialize_changes_list_csv(entries: Vec<StationHistoryCurrent>) -> Result<String, Box<dyn Error>> {
+    pub fn serialize_changes_list_csv(entries: Vec<StationHistoryCurrent>) -> Result<String> {
         let mut wtr = csv::Writer::from_writer(Vec::new());
 
         for entry in entries {
             wtr.serialize(entry)?;
         }
-        
+
         wtr.flush()?;
         let x: Vec<u8> = wtr.into_inner()?;
         Ok(String::from_utf8(x).unwrap_or("encoding error".to_string()))
@@ -164,7 +170,11 @@ impl From<StationHistoryItem> for StationHistoryCurrent {
             homepage: item.homepage,
             favicon: item.favicon,
             tags: item.tags,
-            country: String::from(Country::from_alpha2(&item.countrycode).map(|c| c.long_name).unwrap_or("")),
+            country: String::from(
+                Country::from_alpha2(&item.countrycode)
+                    .map(|c| c.long_name)
+                    .unwrap_or(""),
+            ),
             countrycode: item.countrycode,
             iso_3166_2: Some(item.iso_3166_2),
             state: item.state,

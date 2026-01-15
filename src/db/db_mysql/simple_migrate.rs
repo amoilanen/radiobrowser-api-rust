@@ -1,6 +1,7 @@
 use mysql::TxOpts;
 use mysql;
 use mysql::prelude::*;
+use anyhow::Result;
 
 pub struct Migration {
     name: String,
@@ -21,13 +22,13 @@ impl<'a> Migrations<'a> {
         }
     }
 
-    fn ensure_tables(&self) -> Result<(), Box<dyn std::error::Error>> {
+    fn ensure_tables(&self) -> Result<()> {
         self.pool.get_conn()?.query_drop(
             "CREATE TABLE IF NOT EXISTS __migrations(id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, name TEXT NOT NULL, up TEXT NOT NULL, down TEXT NOT NULL);")?;
         Ok(())
     }
 
-    fn get_applied_migrations(&self) -> Result<Vec<Migration>, Box<dyn std::error::Error>> {
+    fn get_applied_migrations(&self) -> Result<Vec<Migration>> {
         let list = self.pool.get_conn()?.query_map(
             "SELECT name,up,down FROM __migrations ORDER BY name;",
             |(name, up, down)| Migration { name, up, down },
@@ -41,7 +42,7 @@ impl<'a> Migrations<'a> {
         name: &str,
         up: &str,
         down: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<()> {
         conn.exec_drop(
             "INSERT INTO __migrations(name, up , down) VALUES (:name,:up,:down);",
             params! {
@@ -55,7 +56,7 @@ impl<'a> Migrations<'a> {
         &self,
         conn: &mut mysql::Transaction,
         name: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<()> {
         conn.exec_drop(
             "DELETE FROM __migrations WHERE name=:name;",
             params! {
@@ -81,7 +82,7 @@ impl<'a> Migrations<'a> {
         conn: &mut mysql::PooledConn,
         migration: &Migration,
         ignore_errors: bool,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<()> {
         info!("APPLY UP '{}'", migration.name);
         let mut conn = conn.start_transaction(TxOpts::default())?;
         let result = conn.query_drop(&migration.up);
@@ -103,7 +104,7 @@ impl<'a> Migrations<'a> {
         conn: &mut mysql::PooledConn,
         migration: &Migration,
         ignore_errors: bool,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<()> {
         info!("APPLY DOWN '{}'", migration.name);
         let mut conn = conn.start_transaction(TxOpts::default())?;
         let result = conn.query_drop(&migration.down);
@@ -122,7 +123,7 @@ impl<'a> Migrations<'a> {
 
     pub fn migrations_needed(
         &self,
-    ) -> Result<bool, Box<dyn std::error::Error>> {
+    ) -> Result<bool> {
         trace!("Checking if migrations_needed()");
         self.ensure_tables()?;
 
@@ -162,7 +163,7 @@ impl<'a> Migrations<'a> {
         &self,
         ignore_errors: bool,
         allow_database_downgrade: bool,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<()> {
         self.ensure_tables()?;
         let mut conn = self.pool.get_conn()?;
 

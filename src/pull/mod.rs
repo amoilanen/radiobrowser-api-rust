@@ -23,6 +23,7 @@ use crate::db::DbConnectionWrite;
 use crate::db::models::StationCheckItemNew;
 use crate::db::models::StationChangeItemNew;
 use crate::db::models::StationClickItemNew;
+use anyhow::Result;
 
 fn add_default_request_headers(req: RequestBuilder) -> RequestBuilder {
     let pkg_version = env!("CARGO_PKG_VERSION");
@@ -30,7 +31,7 @@ fn add_default_request_headers(req: RequestBuilder) -> RequestBuilder {
     req.header(USER_AGENT, format!("{}/{}", pkg_name, pkg_version))
 }
 
-pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>, enable_check_sync: bool, enable_click_sync: bool) -> Result<(),Box<dyn Error>> where C: DbConnection + DbConnectionWrite + Clone {
+pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, max_duplicates: usize, list_deleted: &mut Vec<UuidWithTime>, enable_check_sync: bool, enable_click_sync: bool) -> Result<()> where C: DbConnection + DbConnectionWrite + Clone {
     let list_deleted_uuids = list_deleted.iter().map(|item| item.uuid.to_string()).collect();
     for server in mirrors.iter() {
         let result = pull_server(client, pool.clone(), &server, chunk_size_changes, chunk_size_checks, chunk_size_clicks, &list_deleted_uuids, enable_check_sync, enable_click_sync);
@@ -64,14 +65,14 @@ pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_siz
     Ok(())
 }
 
-fn get_remote_version(client: &Client, server: &str) -> Result<u32,Box<dyn std::error::Error>> {
+fn get_remote_version(client: &Client, server: &str) -> Result<u32> {
     debug!("Check server status of '{}' ..", server);
     let path = format!("{}/json/stats",server);
     let status: Status = add_default_request_headers(client.get(&path)).send()?.json()?;
     Ok(status.supported_version)
 }
 
-fn pull_history(client: &Client, server: &str, api_version: u32, lastid: Option<String>, chunk_size_changes: u64) -> Result<Vec<StationHistoryCurrent>, Box<dyn std::error::Error>> {
+fn pull_history(client: &Client, server: &str, api_version: u32, lastid: Option<String>, chunk_size_changes: u64) -> Result<Vec<StationHistoryCurrent>> {
     trace!("Pull history from '{}' (API: {}) ..", server, api_version);
     let path = match lastid {
         Some(id) => format!("{}/json/stations/changed?lastchangeuuid={}&limit={}",server, id, chunk_size_changes),
@@ -90,12 +91,12 @@ fn pull_history(client: &Client, server: &str, api_version: u32, lastid: Option<
             Ok(list)
         },
         _ => {
-            Err(Box::new(pull_error::PullError::UnknownApiVersion(api_version)))
+            Err(pull_error::PullError::UnknownApiVersion(api_version))?
         }
     }
 }
 
-fn pull_checks(client: &Client, server: &str, api_version: u32, lastid: Option<String>, chunk_size_checks: u64) -> Result<Vec<StationCheck>, Box<dyn std::error::Error>> {
+fn pull_checks(client: &Client, server: &str, api_version: u32, lastid: Option<String>, chunk_size_checks: u64) -> Result<Vec<StationCheck>> {
     trace!("Pull checks from '{}' (API: {}) ..", server, api_version);
     let path = match lastid {
         Some(id) => format!("{}/json/checks?lastcheckuuid={}&limit={}",server, id, chunk_size_checks),
@@ -114,13 +115,13 @@ fn pull_checks(client: &Client, server: &str, api_version: u32, lastid: Option<S
             Ok(list)
         },
         _ => {
-            Err(Box::new(pull_error::PullError::UnknownApiVersion(api_version)))
+            Err(pull_error::PullError::UnknownApiVersion(api_version))?
         }
     }
 }
 
 /// Pull all known changes for a single station from remote
-fn pull_stations_history(client: &Client, server: &str, api_version: u32, stationuuid: &str) -> Result<Vec<StationHistoryCurrent>, Box<dyn std::error::Error>>{
+fn pull_stations_history(client: &Client, server: &str, api_version: u32, stationuuid: &str) -> Result<Vec<StationHistoryCurrent>>{
     trace!("Pull station history from '{}' for station '{}' (API: {}) ..", server, stationuuid, api_version);
     let path = format!("{}/json/stations/changed/{}", server, stationuuid);
     trace!("{}", path);
@@ -136,12 +137,12 @@ fn pull_stations_history(client: &Client, server: &str, api_version: u32, statio
             Ok(list)
         },
         _ => {
-            Err(Box::new(pull_error::PullError::UnknownApiVersion(api_version)))
+            Err(pull_error::PullError::UnknownApiVersion(api_version))?
         }
     }
 }
 
-fn pull_clicks(client: &Client, server: &str, api_version: u32, lastid: Option<String>, limit: u64) -> Result<Vec<StationClick>, Box<dyn std::error::Error>> {
+fn pull_clicks(client: &Client, server: &str, api_version: u32, lastid: Option<String>, limit: u64) -> Result<Vec<StationClick>> {
     trace!("Pull clicks from '{}' (API: {}) ..", server, api_version);
     let path = match lastid {
         Some(id) => format!("{}/json/clicks?lastclickuuid={}&limit={}",server, id, limit),
@@ -160,12 +161,12 @@ fn pull_clicks(client: &Client, server: &str, api_version: u32, lastid: Option<S
             Ok(list)
         },
         _ => {
-            Err(Box::new(pull_error::PullError::UnknownApiVersion(api_version)))
+            Err(pull_error::PullError::UnknownApiVersion(api_version))?
         }
     }
 }
 
-fn pull_stations(client: &Client, server: &str, api_version: u32) -> Result<Vec<Station>, Box<dyn Error>> {
+fn pull_stations(client: &Client, server: &str, api_version: u32) -> Result<Vec<Station>> {
     let path = format!("{}/json/stations",server);
     trace!("{}", path);
     let result = add_default_request_headers(client.get(&path)).send()?;
@@ -180,12 +181,12 @@ fn pull_stations(client: &Client, server: &str, api_version: u32) -> Result<Vec<
             Ok(list)
         },
         _ => {
-            Err(Box::new(pull_error::PullError::UnknownApiVersion(api_version)))
+            Err(pull_error::PullError::UnknownApiVersion(api_version))?
         }
     }
 }
 
-fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>, enable_check_sync: bool, enable_click_sync: bool) -> Result<(),Box<dyn std::error::Error>> where C: DbConnection + DbConnectionWrite {
+fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_changes: u64, chunk_size_checks: u64, chunk_size_clicks: u64, ignore_station_uuids: &Vec<String>, enable_check_sync: bool, enable_click_sync: bool) -> Result<()> where C: DbConnection + DbConnectionWrite {
     let insert_chunksize = 2000;
     let mut station_change_count = 0;
     let mut station_check_count = 0;

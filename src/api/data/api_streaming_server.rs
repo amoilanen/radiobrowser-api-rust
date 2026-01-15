@@ -1,7 +1,7 @@
 use crate::api::ApiResponse;
 use crate::db::models::DbStreamingServer;
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::error::Error;
 
 #[derive(PartialEq, Serialize, Deserialize, Debug)]
 pub struct ApiStreamingServer {
@@ -66,7 +66,7 @@ impl ApiStreamingServer {
         Ok(String::from_utf8(xml.into_inner()).unwrap_or("encoding error".to_string()))
     }
 
-    pub fn get_response<I, P>(servers: I, format: &str) -> Result<ApiResponse, Box<dyn Error>>
+    pub fn get_response<I, P>(servers: I, format: &str) -> Result<ApiResponse>
     where
         I: IntoIterator<Item = P> + Serialize,
         P: Into<ApiStreamingServer>,

@@ -621,7 +621,7 @@ fn update_config_duration(
     Ok(false)
 }
 
-fn get_hosts_from_config(config: &toml::Value) -> Result<Vec<String>, Box<dyn Error>> {
+fn get_hosts_from_config(config: &toml::Value) -> anyhow::Result<Vec<String>> {
     let mut list = vec![];
     let setting = config.get("pullservers");
     if let Some(setting) = setting {

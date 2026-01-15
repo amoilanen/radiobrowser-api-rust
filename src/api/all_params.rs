@@ -1,6 +1,6 @@
-use std::error::Error;
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
-use serde::{Serialize,Deserialize};
 
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize)]
@@ -84,7 +84,7 @@ pub struct AllParameters {
 }
 
 impl AllParameters {
-    pub fn to_string(&self) -> Result<String, Box<dyn Error>> {
+    pub fn to_string(&self) -> Result<String> {
         Ok(serde_json::to_string(&self)?)
     }
 }

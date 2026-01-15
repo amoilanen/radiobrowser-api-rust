@@ -1,10 +1,10 @@
+use anyhow::Result;
 use reqwest::Url;
 use serde::Deserialize;
-use uuid::Uuid;
 use std::collections::HashMap;
-use std::error::Error;
 use std::fs::File;
 use std::io::Read;
+use uuid::Uuid;
 
 use crate::db::models::DbStationItemEditor;
 
@@ -19,7 +19,7 @@ struct DataListItem {
     uuid: Uuid,
 }
 
-pub fn read_list_station_json_file(file_path: &str) -> Result<Vec<DbStationItemEditor>, Box<dyn Error>> {
+pub fn read_list_station_json_file(file_path: &str) -> Result<Vec<DbStationItemEditor>> {
     debug!("read_list_station_json_file()");
     match Url::parse(file_path) {
         Ok(url) => {
@@ -33,7 +33,7 @@ pub fn read_list_station_json_file(file_path: &str) -> Result<Vec<DbStationItemE
     }
 }
 
-pub fn read_list_csv_file(file_path: &str) -> Result<Vec<Uuid>, Box<dyn Error>> {
+pub fn read_list_csv_file(file_path: &str) -> Result<Vec<Uuid>> {
     debug!("read_list_csv_file()");
     match Url::parse(file_path) {
         Ok(url) => {
@@ -47,7 +47,7 @@ pub fn read_list_csv_file(file_path: &str) -> Result<Vec<Uuid>, Box<dyn Error>> 
     }
 }
 
-pub fn read_map_csv_file(file_path: &str) -> Result<HashMap<String, String>, Box<dyn Error>> {
+pub fn read_map_csv_file(file_path: &str) -> Result<HashMap<String, String>> {
     debug!("read_map_csv_file()");
     match Url::parse(file_path) {
         Ok(url) => {
@@ -61,17 +61,20 @@ pub fn read_map_csv_file(file_path: &str) -> Result<HashMap<String, String>, Box
     }
 }
 
-fn read_list_station_json_file_reader<R>(reader: R) -> Result<Vec<DbStationItemEditor>, Box<dyn Error>>
+fn read_list_station_json_file_reader<R>(reader: R) -> Result<Vec<DbStationItemEditor>>
 where
     R: Read,
 {
     debug!("read_list_station_json_file_reader() loading..");
     let items: Vec<DbStationItemEditor> = serde_json::from_reader(reader)?;
-    debug!("read_list_station_json_file_reader() loaded {} items", items.len());
+    debug!(
+        "read_list_station_json_file_reader() loaded {} items",
+        items.len()
+    );
     Ok(items)
 }
 
-fn read_list_csv_file_reader<R>(reader: R) -> Result<Vec<Uuid>, Box<dyn Error>>
+fn read_list_csv_file_reader<R>(reader: R) -> Result<Vec<Uuid>>
 where
     R: Read,
 {
@@ -95,7 +98,7 @@ where
     Ok(r)
 }
 
-fn read_map_csv_file_reader<R>(reader: R) -> Result<HashMap<String, String>, Box<dyn Error>>
+fn read_map_csv_file_reader<R>(reader: R) -> Result<HashMap<String, String>>
 where
     R: Read,
 {

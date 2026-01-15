@@ -1,7 +1,11 @@
+use crate::{
+    DbConnection,
+    config::{get_cache_iso_3166_2, get_station_list_to_delete, get_station_list_to_update},
+    db::{DbConnectionWrite, models::DbStationItemEditor},
+};
+use anyhow::Result;
+use std::collections::HashMap;
 use uuid::Uuid;
-
-use crate::{DbConnection, config::{get_cache_iso_3166_2, get_station_list_to_delete, get_station_list_to_update}, db::{DbConnectionWrite, models::DbStationItemEditor}};
-use std::{collections::HashMap, error::Error};
 
 pub fn do_cleanup<C>(
     delete: bool,
@@ -13,7 +17,7 @@ pub fn do_cleanup<C>(
     clicks_timeout: u64,
     unused_streaming_server_timeout: u64,
     max_station_history: u64,
-) -> Result<(), Box<dyn Error>>
+) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
 {
@@ -26,7 +30,7 @@ where
         conn_readwrite.get_deletable_never_working(broken_stations_never_working_timeout)?;
     let stations_deletable_were_working =
         conn_readwrite.get_deletable_were_working(broken_stations_timeout)?;
-    
+
     update_stations_by_uuid(&mut conn_readwrite)?;
 
     if delete {
@@ -47,11 +51,20 @@ where
     conn_readwrite.calc_country_field()?;
     calc_country_subdivision_field(&mut conn_readwrite)?;
 
-    info!("STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}", checks_hour, checks_day, stations_working, stations_broken, stations_todo, stations_deletable_never_worked, stations_deletable_were_working);
+    info!(
+        "STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}",
+        checks_hour,
+        checks_day,
+        stations_working,
+        stations_broken,
+        stations_todo,
+        stations_deletable_never_worked,
+        stations_deletable_were_working
+    );
     Ok(())
 }
 
-pub fn update_stations_by_uuid<C>(conn: &mut C) -> Result<(), Box<dyn Error>>
+pub fn update_stations_by_uuid<C>(conn: &mut C) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
 {
@@ -79,8 +92,7 @@ where
     Ok(())
 }
 
-
-pub fn delete_stations_by_uuid<C>(conn: &C) -> Result<(), Box<dyn Error>>
+pub fn delete_stations_by_uuid<C>(conn: &C) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
 {
@@ -105,7 +117,7 @@ where
     Ok(())
 }
 
-pub fn calc_country_subdivision_field<C>(conn: &mut C) -> Result<(), Box<dyn Error>>
+pub fn calc_country_subdivision_field<C>(conn: &mut C) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
 {

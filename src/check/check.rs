@@ -1,14 +1,15 @@
 use crate::check::diff_calc::DiffCalc;
 use crate::check::favicon::get_best_icon;
-use crate::config::get_cache_tags_replace;
 use crate::config::get_cache_language_replace;
 use crate::config::get_cache_language_to_code;
+use crate::config::get_cache_tags_replace;
+use crate::db::DbConnection;
 use crate::db::DbConnectionWrite;
 use crate::db::models::DbStationItem;
 use crate::db::models::DbStreamingServerNew;
 use crate::db::models::StationCheckItemNew;
 use crate::db::models::StationCheckStepItemNew;
-use crate::db::DbConnection;
+use anyhow::Result;
 use av_stream_info_rust;
 use av_stream_info_rust::StreamResult;
 use rayon::prelude::*;
@@ -89,10 +90,19 @@ fn dbcheck_internal(
 ) -> StationOldNew {
     let checkuuid = Uuid::new_v4().as_hyphenated().to_string();
     let now = Instant::now();
-    trace!("Check started: {} - {}", diff.new.stationuuid, diff.new.name);
+    trace!(
+        "Check started: {} - {}",
+        diff.new.stationuuid, diff.new.name
+    );
     //let checks: StreamCheckResult = av_stream_info_rust::check_tree(&diff.new.url, timeout as u32, max_depth, retries);
-    let checks = av_stream_info_rust::check(&diff.new.url, timeout as u32, check_user_agent, max_depth, retries);
-        
+    let checks = av_stream_info_rust::check(
+        &diff.new.url,
+        timeout as u32,
+        check_user_agent,
+        max_depth,
+        retries,
+    );
+
     let timing_ms = now.elapsed().as_millis();
     let (steps, check) = flatten_check_result(
         diff.new.stationuuid.clone(),
@@ -102,7 +112,10 @@ fn dbcheck_internal(
         source,
         timing_ms,
     );
-    trace!("Check finished: {} - {}", diff.new.stationuuid, diff.new.name);
+    trace!(
+        "Check finished: {} - {}",
+        diff.new.stationuuid, diff.new.name
+    );
 
     match check {
         Some(check) => StationOldNew {
@@ -143,7 +156,7 @@ pub fn dbcheck<C>(
     favicon_size_optimum: usize,
     recheck_stations: bool,
     recheck_interval_hours: u64,
-) -> Result<usize, Box<dyn std::error::Error>>
+) -> Result<usize>
 where
     C: DbConnection + DbConnectionWrite,
 {
@@ -203,8 +216,10 @@ where
     };
 
     let mut code_to_language_cache: HashMap<String, String> = HashMap::new();
-    for (key,value) in language_to_code_cache.iter() {
-        code_to_language_cache.entry(value.clone()).or_insert(key.clone());
+    for (key, value) in language_to_code_cache.iter() {
+        code_to_language_cache
+            .entry(value.clone())
+            .or_insert(key.clone());
     }
 
     let pool = rayon::ThreadPoolBuilder::new()
@@ -214,7 +229,9 @@ where
         stations
             .into_par_iter()
             .map(|station| DiffCalc::new(station))
-            .map(|diff| dbcheck_internal(diff, source, check_user_agent, timeout, max_depth, retries))
+            .map(|diff| {
+                dbcheck_internal(diff, source, check_user_agent, timeout, max_depth, retries)
+            })
             .map(|mut diff| {
                 if diff.check.metainfo_overrides_database {
                     debug!("override station: uuid='{}'", diff.station.new.stationuuid);
@@ -231,7 +248,12 @@ where
                         diff.station.new.set_countrycode(countrycode);
                     }
                     if diff.check.countrysubdivisioncode.is_some() {
-                        diff.station.new.set_iso_3166_2(diff.check.countrysubdivisioncode.clone().map(|s|s.to_uppercase().to_string()));
+                        diff.station.new.set_iso_3166_2(
+                            diff.check
+                                .countrysubdivisioncode
+                                .clone()
+                                .map(|s| s.to_uppercase().to_string()),
+                        );
                     }
                     if let Some(tags) = diff.check.tags.clone() {
                         diff.station.new.set_tags(tags);
@@ -256,8 +278,7 @@ where
                 if !diff.station.new.favicon.is_empty() && recheck_existing_favicon {
                     trace!(
                         "checking favicon {} '{}'",
-                        diff.station.new.stationuuid,
-                        diff.station.new.favicon
+                        diff.station.new.stationuuid, diff.station.new.favicon
                     );
                     let request = client.head(&diff.station.new.favicon).send();
                     //let link = ImageLink::new(&diff.station.new.favicon, agent, timeout);
@@ -265,8 +286,8 @@ where
                         Ok(request) => {
                             let status = request.status();
                             status.is_client_error() || status.is_server_error()
-                        },
-                        Err(_) => true
+                        }
+                        Err(_) => true,
                     };
                     if remove {
                         trace!(
@@ -282,7 +303,8 @@ where
             .map(|mut diff| {
                 if diff.station.new.favicon.is_empty() && enable_extract_favicon {
                     trace!("searching favicon {}", diff.station.new.stationuuid);
-                    let links = ImageLink::from_website(&diff.station.new.homepage, &agent, timeout);
+                    let links =
+                        ImageLink::from_website(&diff.station.new.homepage, &agent, timeout);
                     if let Ok(links) = links {
                         let icon = get_best_icon(
                             links,
@@ -294,8 +316,7 @@ where
                             diff.station.new.set_favicon(icon.url.to_string());
                             trace!(
                                 "added favicon {} '{}'",
-                                diff.station.new.stationuuid,
-                                diff.station.new.favicon
+                                diff.station.new.stationuuid, diff.station.new.favicon
                             );
                         }
                     }
@@ -319,7 +340,7 @@ where
                     .map(|item| item.trim())
                     .filter(|item| !item.is_empty())
                     .collect();
-                
+
                 for code in diff.station.old.languagecodes.split(",") {
                     trace!("try to map language code {}", code);
                     let code = code.to_lowercase();
@@ -375,10 +396,8 @@ where
                     })
                     .map(|item| item.as_ref())
                     .collect();
-                let mut lang_trimmed: Vec<String> = lang_trimmed
-                    .into_iter()
-                    .map(|x| x.to_lowercase())
-                    .collect();
+                let mut lang_trimmed: Vec<String> =
+                    lang_trimmed.into_iter().map(|x| x.to_lowercase()).collect();
                 lang_trimmed.sort();
                 lang_trimmed.dedup();
                 let codes = diff.station.new.languagecodes.to_lowercase().clone();
@@ -400,8 +419,16 @@ where
                 diff
             })
             .map(|mut diff| {
-                diff.station.new.set_homepage(Url::parse(&diff.station.new.homepage).map(|u|u.to_string()).unwrap_or_default());
-                diff.station.new.set_url(Url::parse(&diff.station.new.url).map(|u|u.to_string()).unwrap_or_default());
+                diff.station.new.set_homepage(
+                    Url::parse(&diff.station.new.homepage)
+                        .map(|u| u.to_string())
+                        .unwrap_or_default(),
+                );
+                diff.station.new.set_url(
+                    Url::parse(&diff.station.new.url)
+                        .map(|u| u.to_string())
+                        .unwrap_or_default(),
+                );
                 diff
             })
             .collect()
@@ -442,7 +469,7 @@ where
         conn.insert_streaming_servers(
             urls_full
                 .drain(..)
-                .map(|base_url| DbStreamingServerNew::new(base_url, None, None, None,None, None))
+                .map(|base_url| DbStreamingServerNew::new(base_url, None, None, None, None, None))
                 .collect(),
         )?;
     }

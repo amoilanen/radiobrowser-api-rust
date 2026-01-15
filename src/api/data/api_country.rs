@@ -1,8 +1,8 @@
-use crate::db::models::DBCountry;
 use crate::api::api_response::ApiResponse;
-use serde::{Deserialize, Serialize};
-use std::error::Error;
+use crate::db::models::DBCountry;
+use anyhow::Result;
 use celes::Country;
+use serde::{Deserialize, Serialize};
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiCountry {
@@ -23,7 +23,9 @@ impl ApiCountry {
     */
 
     pub fn new_with_code(iso_3166_1: String, stationcount: u32) -> Self {
-        let name = Country::from_alpha2(&iso_3166_1).map(|d| d.long_name).unwrap_or("");
+        let name = Country::from_alpha2(&iso_3166_1)
+            .map(|d| d.long_name)
+            .unwrap_or("");
         ApiCountry {
             name: name.to_string(),
             iso_3166_1,
@@ -31,7 +33,7 @@ impl ApiCountry {
         }
     }
 
-    pub fn get_response<I, P>(list: I, format: &str) -> Result<ApiResponse, Box<dyn Error>>
+    pub fn get_response<I, P>(list: I, format: &str) -> Result<ApiResponse>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiCountry>,
@@ -45,7 +47,7 @@ impl ApiCountry {
         })
     }
 
-    fn serialize_to_json<I, P>(entries: I) -> Result<String, Box<dyn Error>>
+    fn serialize_to_json<I, P>(entries: I) -> Result<String>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiCountry>,
@@ -54,7 +56,7 @@ impl ApiCountry {
         Ok(serde_json::to_string(&list)?)
     }
 
-    fn serialize_to_csv<I, P>(entries: I) -> Result<String, Box<dyn Error>>
+    fn serialize_to_csv<I, P>(entries: I) -> Result<String>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiCountry>,

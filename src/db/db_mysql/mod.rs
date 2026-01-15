@@ -28,6 +28,7 @@ use crate::db::models::StationCheckStepItemNew;
 use crate::db::models::StationClickItem;
 use crate::db::models::StationClickItemNew;
 use crate::db::models::StationHistoryItem;
+use anyhow::Result;
 use celes::Country;
 use mysql;
 use mysql::QueryResult;
@@ -35,7 +36,6 @@ use mysql::Row;
 use mysql::TxOpts;
 use mysql::Value;
 use mysql::prelude::*;
-use std::error::Error;
 use uuid::Uuid;
 
 use super::models::DbStationItemEditor;
@@ -79,13 +79,13 @@ impl MysqlConnection {
     ClickTimestamp,
     Date_Format(ClickTimestamp,'%Y-%m-%d %H:%i:%s') AS ClickTimestampFormated";
 
-    pub fn new(connection_str: &str) -> Result<Self, Box<dyn Error>> {
+    pub fn new(connection_str: &str) -> Result<Self> {
         let opts = Opts::from_url(connection_str)?;
         let pool = mysql::Pool::new(opts)?;
         Ok(MysqlConnection { pool })
     }
 
-    pub fn migrations_needed(&self) -> Result<bool, Box<dyn Error>> {
+    pub fn migrations_needed(&self) -> Result<bool> {
         let migrations = migrations::load_migrations(&self.pool)?;
         Ok(migrations.migrations_needed()?)
     }
@@ -94,16 +94,13 @@ impl MysqlConnection {
         &self,
         ignore_migration_errors: bool,
         allow_database_downgrade: bool,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<()> {
         let migrations = migrations::load_migrations(&self.pool)?;
         migrations.do_migrations(ignore_migration_errors, allow_database_downgrade)?;
         Ok(())
     }
 
-    fn get_list_from_query_result<A>(
-        &self,
-        results: QueryResult<mysql::Binary>,
-    ) -> Result<Vec<A>, Box<dyn Error>>
+    fn get_list_from_query_result<A>(&self, results: QueryResult<mysql::Binary>) -> Result<Vec<A>>
     where
         A: From<Row>,
     {
@@ -115,13 +112,13 @@ impl MysqlConnection {
         Ok(list)
     }
 
-    fn get_stations_query(&self, query: String) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    fn get_stations_query(&self, query: String) -> Result<Vec<DbStationItem>> {
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_iter(query, ())?;
         self.get_list_from_query_result(results)
     }
 
-    pub fn get_single_column_number(&self, query: &str) -> Result<u64, Box<dyn std::error::Error>> {
+    pub fn get_single_column_number(&self, query: &str) -> Result<u64> {
         let row: Option<Row> = self.pool.get_conn()?.query_first(query)?;
         if let Some(mut row) = row {
             let items: u64 = row.take_opt(0).unwrap_or(Ok(0))?;
@@ -130,11 +127,7 @@ impl MysqlConnection {
         return Ok(0);
     }
 
-    pub fn get_single_column_number_params(
-        &self,
-        query: &str,
-        p: mysql::Params,
-    ) -> Result<u64, Box<dyn std::error::Error>> {
+    pub fn get_single_column_number_params(&self, query: &str, p: mysql::Params) -> Result<u64> {
         let mut conn = self.pool.get_conn()?;
         let row: Option<Row> = conn.exec_first(query, p)?;
         if let Some(mut row) = row {
@@ -148,7 +141,7 @@ impl MysqlConnection {
         transaction: &mut mysql::Transaction<'_>,
         stationuuids: &Vec<String>,
         source: &str,
-    ) -> Result<(), mysql::Error> {
+    ) -> Result<()> {
         if stationuuids.len() > 0 {
             let mut insert_params: Vec<Value> = vec![];
             let mut insert_query = vec![];
@@ -170,7 +163,7 @@ impl MysqlConnection {
     fn station_exists_in_stations(
         transaction: &mut mysql::Transaction<'_>,
         changeuuids: &Vec<String>,
-    ) -> Result<Vec<String>, mysql::Error> {
+    ) -> Result<Vec<String>> {
         let mut select_query = vec![];
         let mut select_params: Vec<Value> = vec![];
         for changeuuid in changeuuids {
@@ -196,7 +189,7 @@ impl MysqlConnection {
     fn stationchange_exists_in_history(
         transaction: &mut mysql::Transaction<'_>,
         changeuuids: &Vec<String>,
-    ) -> Result<Vec<String>, mysql::Error> {
+    ) -> Result<Vec<String>> {
         let mut select_query = vec![];
         let mut select_params: Vec<Value> = vec![];
         for changeuuid in changeuuids {
@@ -222,7 +215,7 @@ impl MysqlConnection {
     fn insert_station_by_change_internal(
         transaction: &mut mysql::Transaction<'_>,
         stationchanges: &[StationChangeItemNew],
-    ) -> Result<Vec<String>, mysql::Error> {
+    ) -> Result<Vec<String>> {
         // filter out changes that already exist in the database
         let stationuuids: Vec<String> = stationchanges
             .iter()
@@ -327,11 +320,7 @@ impl MysqlConnection {
 }
 
 impl DbConnectionWrite for MysqlConnection {
-    fn set_pull_server_lastid(
-        &self,
-        server: &str,
-        lastid: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn set_pull_server_lastid(&self, server: &str, lastid: &str) -> Result<()> {
         let params = params! {
             "name" => server,
             "lastid" => lastid,
@@ -348,11 +337,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn set_pull_server_lastcheckid(
-        &self,
-        server: &str,
-        lastcheckid: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn set_pull_server_lastcheckid(&self, server: &str, lastcheckid: &str) -> Result<()> {
         let params = params! {
             "name" => server,
             "lastcheckid" => lastcheckid,
@@ -369,11 +354,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn set_pull_server_lastclickid(
-        &self,
-        server: &str,
-        lastclickuuid: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn set_pull_server_lastclickid(&self, server: &str, lastclickuuid: &str) -> Result<()> {
         let params = params! {
             "name" => server,
             "lastclickuuid" => lastclickuuid,
@@ -405,7 +386,7 @@ impl DbConnectionWrite for MysqlConnection {
         tags: Option<String>,
         geo_lat: Option<f64>,
         geo_long: Option<f64>,
-    ) -> Result<String, Box<dyn Error>> {
+    ) -> Result<String> {
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
 
         let countrycode: String = countrycode.unwrap_or_default().to_uppercase();
@@ -423,15 +404,15 @@ impl DbConnectionWrite for MysqlConnection {
         let homepage = homepage.map(|x| fix_url(&x, true)).transpose()?;
 
         if countrycode.len() != 2 {
-            return Err(Box::new(DbError::AddStationError(String::from(
+            return Err(DbError::AddStationError(String::from(
                 "countrycode does not have exactly 2 chars",
-            ))));
+            )))?;
         }
 
         if name.len() > 400 {
-            return Err(Box::new(DbError::AddStationError(String::from(
+            return Err(DbError::AddStationError(String::from(
                 "name is longer than 400 chars",
-            ))));
+            )))?;
         }
 
         let stationuuid = Uuid::new_v4().as_hyphenated().to_string();
@@ -465,10 +446,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(stationuuid)
     }
 
-    fn insert_streaming_servers(
-        &mut self,
-        items: Vec<DbStreamingServerNew>,
-    ) -> Result<(), Box<dyn Error>> {
+    fn insert_streaming_servers(&mut self, items: Vec<DbStreamingServerNew>) -> Result<()> {
         let mut conn = self.pool.get_conn()?;
         let mut existing =
             self.get_streaming_servers_by_url(items.iter().map(|item| item.url.clone()).collect())?;
@@ -494,10 +472,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn update_streaming_servers(
-        &mut self,
-        items: Vec<DbStreamingServer>,
-    ) -> Result<(), Box<dyn Error>> {
+    fn update_streaming_servers(&mut self, items: Vec<DbStreamingServer>) -> Result<()> {
         let mut conn = self.pool.get_conn()?;
         let query = "UPDATE StreamingServers SET Url=?,StatusUrl=?,Error=?,Admin=?,Location=?,Software=?,UpdatedAt=UTC_TIMESTAMP() WHERE Id=?";
         conn.exec_batch(
@@ -533,7 +508,7 @@ impl DbConnectionWrite for MysqlConnection {
         count_working: u32,
         table_name: &str,
         column_name: &str,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<()> {
         let query = format!(
             r"UPDATE {table_name} SET StationCount=?, StationCountWorking=? WHERE {column_name}=?",
             table_name = table_name,
@@ -550,7 +525,7 @@ impl DbConnectionWrite for MysqlConnection {
         tags: HashMap<&String, (u32, u32)>,
         table_name: &str,
         column_name: &str,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<()> {
         let query = format!(
             r"INSERT INTO {table_name}({column_name},StationCount,StationCountWorking) VALUES(?,?,?)",
             table_name = table_name,
@@ -568,7 +543,7 @@ impl DbConnectionWrite for MysqlConnection {
         tags: Vec<&String>,
         table_name: &str,
         column_name: &str,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<()> {
         let mut query = format!(
             "DELETE FROM {table_name} WHERE {column_name}=''",
             table_name = table_name,
@@ -583,11 +558,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn vote_for_station(
-        &self,
-        ip: &str,
-        station: Option<DbStationItem>,
-    ) -> Result<String, Box<dyn Error>> {
+    fn vote_for_station(&self, ip: &str, station: Option<DbStationItem>) -> anyhow::Result<String> {
         match station {
             Some(station) => {
                 let mut conn = self.pool.get_conn()?;
@@ -605,9 +576,9 @@ impl DbConnectionWrite for MysqlConnection {
                 for resultsingle in result_2_vote_check {
                     if let Ok(_) = resultsingle {
                         // do not allow vote
-                        return Err(Box::new(DbError::VoteError(
+                        return Err(DbError::VoteError(
                             "you are voting for the same station too often".to_string(),
-                        )));
+                        ))?;
                     }
                 }
 
@@ -617,9 +588,9 @@ impl DbConnectionWrite for MysqlConnection {
                     .exec_iter(query_3_insert_votecheck, params!(ip,"id" => station.id))?
                     .affected_rows();
                 if result_3_insert_votecheck == 0 {
-                    return Err(Box::new(DbError::VoteError(
+                    return Err(DbError::VoteError(
                         "could not insert vote check".to_string(),
-                    )));
+                    ))?;
                 }
 
                 // vote for station
@@ -630,23 +601,18 @@ impl DbConnectionWrite for MysqlConnection {
                 if result_4_update_votes == 1 {
                     Ok("voted for station successfully".to_string())
                 } else {
-                    Err(Box::new(DbError::VoteError(
+                    return Err(DbError::VoteError(
                         "could not find station with matching id".to_string(),
-                    )))
+                    ))?;
                 }
             }
-            _ => Err(Box::new(DbError::VoteError(
+            _ => return Err(DbError::VoteError(
                 "could not find station with matching id".to_string(),
-            ))),
+            ))?,
         }
     }
 
-    fn increase_clicks(
-        &self,
-        ip: &str,
-        station: &DbStationItem,
-        seconds: u64,
-    ) -> Result<bool, Box<dyn std::error::Error>> {
+    fn increase_clicks(&self, ip: &str, station: &DbStationItem, seconds: u64) -> Result<bool> {
         let mut conn = self.pool.get_conn()?;
         let query = "SELECT StationUuid, IP FROM StationClick WHERE StationUuid=:stationuuid AND IP=:ip AND TIME_TO_SEC(TIMEDIFF(UTC_TIMESTAMP(),ClickTimestamp))<:seconds";
         let result = conn.exec_iter(
@@ -679,7 +645,7 @@ impl DbConnectionWrite for MysqlConnection {
         }
     }
 
-    fn resethistory(&mut self) -> Result<(), mysql::Error> {
+    fn resethistory(&mut self) -> Result<()> {
         trace!("resethistory()");
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
         transaction.query_drop("DELETE FROM StationHistory;")?;
@@ -690,7 +656,7 @@ impl DbConnectionWrite for MysqlConnection {
         transaction.commit()?;
         Ok(())
     }
-    fn update_station_editor(&mut self, station: &DbStationItemEditor) -> Result<(), mysql::Error> {
+    fn update_station_editor(&mut self, station: &DbStationItemEditor) -> Result<()> {
         trace!("update_station_editor({})", station.stationuuid);
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
         let query = r#"UPDATE Station SET
@@ -755,11 +721,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn update_station_auto(
-        &mut self,
-        station: &DbStationItem,
-        reason: &str,
-    ) -> Result<(), mysql::Error> {
+    fn update_station_auto(&mut self, station: &DbStationItem, reason: &str) -> Result<()> {
         trace!("update_station_auto({})", station.stationuuid);
         let query = r#"UPDATE Station SET
                 Name=:name,
@@ -805,7 +767,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn calc_country_field(&mut self) -> Result<(), mysql::Error> {
+    fn calc_country_field(&mut self) -> Result<()> {
         trace!("calc_country_field() 0");
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
 
@@ -836,10 +798,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn calc_country_subdivision_field(
-        &mut self,
-        map: &HashMap<String, String>,
-    ) -> Result<(), mysql::Error> {
+    fn calc_country_subdivision_field(&mut self, map: &HashMap<String, String>) -> Result<()> {
         trace!("calc_country_subdivision_field() starting..");
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
         transaction.query_drop(
@@ -868,7 +827,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_stations(&self, stationuuids: &[String]) -> Result<(), mysql::Error> {
+    fn delete_stations(&self, stationuuids: &[String]) -> Result<()> {
         trace!("delete_stations()");
         let mut conn = self.pool.get_conn()?;
         conn.exec_batch(
@@ -878,7 +837,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_old_checks(&mut self, seconds: u64) -> Result<(), mysql::Error> {
+    fn delete_old_checks(&mut self, seconds: u64) -> Result<()> {
         trace!("delete_old_checks()");
         let delete_old_checks_history_query = "DELETE FROM StationCheckHistory WHERE CheckTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND";
         let mut conn = self.pool.get_conn()?;
@@ -886,7 +845,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_old_clicks(&mut self, seconds: u64) -> Result<(), mysql::Error> {
+    fn delete_old_clicks(&mut self, seconds: u64) -> Result<()> {
         trace!("delete_old_clicks()");
         let delete_old_clicks_query = "DELETE FROM StationClick WHERE ClickTimestamp < UTC_TIMESTAMP() - INTERVAL :seconds SECOND";
         let mut conn = self.pool.get_conn()?;
@@ -894,7 +853,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_from_history_more_than_entries(&mut self, entries: u64) -> Result<(), mysql::Error> {
+    fn delete_from_history_more_than_entries(&mut self, entries: u64) -> Result<()> {
         trace!("delete_removed_from_history()");
         let query = "WITH myrows AS (select StationUuid,ChangeUuid,StationChangeID,ROW_NUMBER() OVER (PARTITION BY StationUuid ORDER BY Creation DESC) AS rn FROM StationHistory) SELECT StationChangeID FROM myrows WHERE rn > :entries;";
         let mut conn = self.pool.get_conn()?;
@@ -906,7 +865,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_removed_from_history(&mut self) -> Result<(), mysql::Error> {
+    fn delete_removed_from_history(&mut self) -> Result<()> {
         trace!("delete_removed_from_history()");
         let query = "DELETE h FROM StationHistory h LEFT JOIN Station s ON s.StationUuid=h.StationUuid WHERE s.Tags IS NULL;";
         let mut conn = self.pool.get_conn()?;
@@ -914,7 +873,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_never_working(&mut self, seconds: u64) -> Result<(), mysql::Error> {
+    fn delete_never_working(&mut self, seconds: u64) -> Result<()> {
         trace!("delete_never_working()");
         let delete_never_working_query = "DELETE FROM Station WHERE LastCheckOkTime IS NULL AND Creation < UTC_TIMESTAMP() - INTERVAL :seconds SECOND";
         let mut conn = self.pool.get_conn()?;
@@ -922,7 +881,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_were_working(&mut self, seconds: u64) -> Result<(), mysql::Error> {
+    fn delete_were_working(&mut self, seconds: u64) -> Result<()> {
         trace!("delete_were_working()");
         let delete_were_working_query = "DELETE FROM Station WHERE LastCheckOK=0 AND LastCheckOkTime IS NOT NULL AND LastCheckOkTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND";
         let mut conn = self.pool.get_conn()?;
@@ -930,7 +889,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_unused_streaming_servers(&mut self, seconds: u64) -> Result<(), mysql::Error> {
+    fn delete_unused_streaming_servers(&mut self, seconds: u64) -> Result<()> {
         trace!("delete_unused_streaming_servers()");
         let mut conn = self.pool.get_conn()?;
         let query = "SELECT ss.Uuid FROM StreamingServers ss LEFT JOIN Station st ON ss.Uuid=st.ServerUuid WHERE st.ServerUuid IS NULL AND CreatedAt < UTC_TIMESTAMP() - INTERVAL :seconds SECOND;";
@@ -940,7 +899,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_change_by_uuid(&mut self, changeuuids: &[String]) -> Result<(), mysql::Error> {
+    fn delete_change_by_uuid(&mut self, changeuuids: &[String]) -> Result<()> {
         trace!("delete_change_by_uuid()");
         let mut conn = self.pool.get_conn()?;
         let query = "DELETE FROM StationHistory WHERE ChangeUuid=:uuid;";
@@ -951,10 +910,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn remove_unused_ip_infos_from_stationclicks(
-        &mut self,
-        seconds: u64,
-    ) -> Result<(), mysql::Error> {
+    fn remove_unused_ip_infos_from_stationclicks(&mut self, seconds: u64) -> Result<()> {
         trace!("remove_unused_ip_infos_from_stationclicks()");
         let query = "UPDATE StationClick SET IP=NULL WHERE InsertTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND";
         let mut conn = self.pool.get_conn()?;
@@ -962,7 +918,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn update_stations_clickcount(&self) -> Result<(), mysql::Error> {
+    fn update_stations_clickcount(&self) -> Result<()> {
         trace!("update_stations_clickcount() 1");
         let query = "UPDATE Station st SET 
         clickcount=IFNULL((SELECT COUNT(*) FROM StationClick sc WHERE st.StationUuid=sc.StationUuid),0),
@@ -981,7 +937,7 @@ impl DbConnectionWrite for MysqlConnection {
         &self,
         list_station_changes: &[StationChangeItemNew],
         source: &str,
-    ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    ) -> Result<Vec<String>> {
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
 
         let list_ids = MysqlConnection::insert_station_by_change_internal(
@@ -1008,7 +964,6 @@ impl DbConnectionWrite for MysqlConnection {
             Vec<StationCheckItemNew>,
             Vec<StationCheckItemNew>,
         ),
-        Box<dyn std::error::Error>,
     > {
         trace!("insert_checks()");
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
@@ -1177,7 +1132,7 @@ impl DbConnectionWrite for MysqlConnection {
         &self,
         list: &Vec<StationCheckItemNew>,
         local: bool,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<()> {
         trace!("update_station_with_check_data()");
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
 
@@ -1272,7 +1227,7 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn insert_clicks(&self, list: &Vec<StationClickItemNew>) -> Result<(), Box<dyn Error>> {
+    fn insert_clicks(&self, list: &Vec<StationClickItemNew>) -> Result<()> {
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
 
         let mut found_clickuuids: Vec<String> = vec![];
@@ -1353,7 +1308,7 @@ impl DbConnectionWrite for MysqlConnection {
 
         Ok(())
     }
-    fn sync_votes(&self, list: Vec<Station>) -> Result<(), Box<dyn Error>> {
+    fn sync_votes(&self, list: Vec<Station>) -> Result<()> {
         trace!("sync_votes() 1");
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
         // get current list of votes in database
@@ -1396,7 +1351,7 @@ impl DbConnectionWrite for MysqlConnection {
     fn insert_station_check_steps(
         &mut self,
         station_check_steps: &[StationCheckStepItemNew],
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<()> {
         let mut conn = self.pool.get_conn()?;
         conn.exec_batch(
             r"INSERT INTO StationCheckStep (StationUuid,CheckUuid,Url,UrlType,Error,StepUuid,ParentStepUuid,InsertTime)
@@ -1417,7 +1372,7 @@ impl DbConnectionWrite for MysqlConnection {
 
 impl DbConnection for MysqlConnection {
     // Simple ping method for health checks - executes SELECT 1 query
-    fn ping(&self) -> Result<(), Box<dyn Error>> {
+    fn ping(&self) -> Result<()> {
         let mut conn = self.pool.get_conn()?;
         conn.query_drop("SELECT 1")?;
         Ok(())
@@ -1426,7 +1381,7 @@ impl DbConnection for MysqlConnection {
     fn select_station_check_steps_by_stations(
         &self,
         stationuuids: &[String],
-    ) -> Result<Vec<StationCheckStepItem>, Box<dyn std::error::Error>> {
+    ) -> Result<Vec<StationCheckStepItem>> {
         let mut conn = self.pool.get_conn()?;
         if stationuuids.len() > 0 {
             let mut select_params: Vec<Value> = vec![];
@@ -1477,7 +1432,7 @@ impl DbConnection for MysqlConnection {
         }
     }
 
-    fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>, mysql::Error> {
+    fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>> {
         let mut conn = self.pool.get_conn()?;
         let query = format!(
             "SELECT StationUuid,Name,Url,Homepage,Favicon,Tags,CountryCode,CountrySubdivisionCode,LanguageCodes,GeoLat,GeoLong FROM Station ORDER BY StationID ASC"
@@ -1515,10 +1470,7 @@ impl DbConnection for MysqlConnection {
         Ok(list)
     }
 
-    fn get_stations_uuid_order_by_changes(
-        &mut self,
-        min_change_count: u32,
-    ) -> Result<Vec<String>, Box<dyn Error>> {
+    fn get_stations_uuid_order_by_changes(&mut self, min_change_count: u32) -> Result<Vec<String>> {
         let query = format!(
             r#"SELECT StationUuid, COUNT(*) AS change_count FROM StationHistory GROUP BY StationUuid HAVING change_count > {} ORDER BY change_count DESC"#,
             min_change_count
@@ -1532,7 +1484,7 @@ impl DbConnection for MysqlConnection {
         &self,
         column_key: &str,
         max_duplicates: usize,
-    ) -> Result<Vec<String>, mysql::Error> {
+    ) -> Result<Vec<String>> {
         trace!(
             "get_duplicated_stations({},{}) started..",
             column_key, max_duplicates
@@ -1557,49 +1509,46 @@ impl DbConnection for MysqlConnection {
         Ok(list)
     }
 
-    fn get_station_count_broken(&self) -> Result<u64, Box<dyn Error>> {
+    fn get_station_count_broken(&self) -> Result<u64> {
         self.get_single_column_number(
             "SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=0 OR LastCheckOK IS NULL",
         )
     }
 
-    fn get_station_count_working(&self) -> Result<u64, Box<dyn Error>> {
+    fn get_station_count_working(&self) -> Result<u64> {
         self.get_single_column_number("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=1")
     }
 
-    fn get_tag_count(&self) -> Result<u64, Box<dyn Error>> {
+    fn get_tag_count(&self) -> Result<u64> {
         self.get_single_column_number(r#"SELECT COUNT(*) AS StationCount FROM TagCache"#)
     }
 
-    fn get_country_count(&self) -> Result<u64, Box<dyn Error>> {
+    fn get_country_count(&self) -> Result<u64> {
         self.get_single_column_number(
             r#"SELECT COUNT(DISTINCT(Country)) AS StationCount FROM Station"#,
         )
     }
 
-    fn get_language_count(&self) -> Result<u64, Box<dyn Error>> {
+    fn get_language_count(&self) -> Result<u64> {
         self.get_single_column_number(r#"SELECT COUNT(*) AS StationCount FROM LanguageCache"#)
     }
 
-    fn get_click_count_last_hour(&self) -> Result<u64, Box<dyn Error>> {
+    fn get_click_count_last_hour(&self) -> Result<u64> {
         self.get_single_column_number(r#"SELECT COUNT(*) FROM StationClick WHERE TIMESTAMPDIFF(MINUTE,ClickTimestamp,UTC_TIMESTAMP())<=60;"#)
     }
 
-    fn get_click_count_last_day(&self) -> Result<u64, Box<dyn Error>> {
+    fn get_click_count_last_day(&self) -> Result<u64> {
         self.get_single_column_number(r#"SELECT COUNT(*) FROM StationClick WHERE TIMESTAMPDIFF(HOUR,ClickTimestamp,UTC_TIMESTAMP())<=24;"#)
     }
 
     /**
      * Get number of stations that do not have any checks in the last x hours
      */
-    fn get_station_count_todo(&self, hours: u32) -> Result<u64, Box<dyn Error>> {
+    fn get_station_count_todo(&self, hours: u32) -> Result<u64> {
         self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL :hours HOUR", params!(hours))
     }
 
-    fn get_unchecked_stations(
-        &mut self,
-        itemcount: u32,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    fn get_unchecked_stations(&mut self, itemcount: u32) -> Result<Vec<DbStationItem>> {
         let query = format!(
             "SELECT {columns} FROM Station WHERE LastLocalCheckTime IS NULL ORDER BY RAND() LIMIT {limit}",
             columns = MysqlConnection::COLUMNS,
@@ -1610,11 +1559,7 @@ impl DbConnection for MysqlConnection {
         self.get_list_from_query_result(results)
     }
 
-    fn get_stations_to_check(
-        &mut self,
-        hours: u64,
-        itemcount: u32,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    fn get_stations_to_check(&mut self, hours: u64, itemcount: u32) -> Result<Vec<DbStationItem>> {
         let query = format!(
             "SELECT {columns} FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL {interval} HOUR ORDER BY RAND() LIMIT {limit}",
             columns = MysqlConnection::COLUMNS,
@@ -1630,7 +1575,7 @@ impl DbConnection for MysqlConnection {
         &mut self,
         hours: u32,
         chunksize: u32,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStreamingServer>> {
         let query = format!(
             "SELECT Id, Uuid, Url, StatusUrl, Error, Admin, Location, Software FROM StreamingServers WHERE UpdatedAt IS NULL OR UpdatedAt < UTC_TIMESTAMP() - INTERVAL :hours HOUR LIMIT :chunksize"
         );
@@ -1648,7 +1593,7 @@ impl DbConnection for MysqlConnection {
     fn get_streaming_servers_by_url(
         &mut self,
         items: Vec<String>,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStreamingServer>> {
         if items.len() > 0 {
             let mut conn = self.pool.get_conn()?;
             let search_query: Vec<&str> = (0..items.len()).map(|_item| "?").collect();
@@ -1678,7 +1623,7 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
         hidebroken: bool,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStreamingServer>> {
         let mut conn = self.pool.get_conn()?;
         let order = filter_order_streaming_server(order);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
@@ -1711,7 +1656,7 @@ impl DbConnection for MysqlConnection {
         reverse: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStreamingServer>> {
         if uuids.len() > 0 {
             let mut conn = self.pool.get_conn()?;
             let order = filter_order_streaming_server(order);
@@ -1747,7 +1692,7 @@ impl DbConnection for MysqlConnection {
         reverse: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStreamingServer>> {
         if uuids.len() > 0 {
             let mut conn = self.pool.get_conn()?;
             let urls: Vec<_> = self
@@ -1792,7 +1737,7 @@ impl DbConnection for MysqlConnection {
         }
     }
 
-    fn get_station_by_uuid(&self, id_str: &str) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    fn get_station_by_uuid(&self, id_str: &str) -> Result<Vec<DbStationItem>> {
         let query = format!(
             "SELECT {columns} from Station WHERE StationUuid=? ORDER BY Name",
             columns = MysqlConnection::COLUMNS
@@ -1802,10 +1747,7 @@ impl DbConnection for MysqlConnection {
         self.get_list_from_query_result(results)
     }
 
-    fn get_stations_by_uuid(
-        &self,
-        uuids: Vec<String>,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    fn get_stations_by_uuid(&self, uuids: Vec<String>) -> Result<Vec<DbStationItem>> {
         let search_params: Vec<Value> = uuids.iter().map(|item| item.clone().into()).collect();
         let search_query: Vec<&str> = (0..search_params.len()).map(|_item| "?").collect();
 
@@ -1823,19 +1765,15 @@ impl DbConnection for MysqlConnection {
         }
     }
 
-    fn get_deletable_never_working(&self, seconds: u64) -> Result<u64, Box<dyn Error>> {
+    fn get_deletable_never_working(&self, seconds: u64) -> Result<u64> {
         self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOkTime IS NULL AND Creation < UTC_TIMESTAMP() - INTERVAL :seconds SECOND", params!(seconds))
     }
 
-    fn get_deletable_were_working(&self, seconds: u64) -> Result<u64, Box<dyn Error>> {
+    fn get_deletable_were_working(&self, seconds: u64) -> Result<u64> {
         self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=0 AND LastCheckOkTime IS NOT NULL AND LastCheckOkTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND", params!(seconds))
     }
 
-    fn get_stations_broken(
-        &self,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    fn get_stations_broken(&self, offset: u64, limit: u64) -> Result<Vec<DbStationItem>> {
         self.get_stations_query(format!(
             "SELECT {columns} from Station WHERE LastCheckOK=FALSE ORDER BY rand() LIMIT {offset},{limit}",
             columns = MysqlConnection::COLUMNS,
@@ -1849,7 +1787,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let query: String;
         let hidebroken_string = if hidebroken {
             " WHERE LastCheckOK=TRUE"
@@ -1871,7 +1809,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let query: String;
         let hidebroken_string = if hidebroken {
             " WHERE LastCheckOK=TRUE"
@@ -1893,7 +1831,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let query: String;
         let hidebroken_string = if hidebroken {
             " WHERE LastCheckOK=TRUE"
@@ -1915,7 +1853,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let query: String;
         let hidebroken_string = if hidebroken {
             " WHERE LastCheckOK=TRUE"
@@ -1942,7 +1880,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let order = filter_order(order);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
         let hidebroken_string = if hidebroken {
@@ -1988,7 +1926,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let order = filter_order(order);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
         let hidebroken_string = if hidebroken {
@@ -2040,7 +1978,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let order = filter_order(order);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
         let hidebroken_string = if hidebroken {
@@ -2072,7 +2010,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let order = filter_order(order);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
         let hidebroken_string = if hidebroken {
@@ -2123,7 +2061,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+    ) -> Result<Vec<DbStationItem>> {
         let order = filter_order(order);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
         let hidebroken_string = if hidebroken {
@@ -2274,7 +2212,7 @@ impl DbConnection for MysqlConnection {
         stationuuid: Option<String>,
         changeuuid: Option<String>,
         limit: u64,
-    ) -> Result<Vec<StationHistoryItem>, Box<dyn Error>> {
+    ) -> Result<Vec<StationHistoryItem>> {
         let changeuuid_str = if changeuuid.is_some() {
             " AND StationChangeID >= IFNULL((SELECT StationChangeID FROM StationHistory WHERE ChangeUuid=:changeuuid),0)
               AND StationChangeID <= (SELECT MAX(StationChangeID) FROM StationHistory WHERE Creation <= UTC_TIMESTAMP() - INTERVAL 60 SECOND)
@@ -2313,7 +2251,7 @@ impl DbConnection for MysqlConnection {
         self.get_list_from_query_result(results)
     }
 
-    fn get_pull_server_lastid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
+    fn get_pull_server_lastid(&self, server: &str) -> Result<Option<String>> {
         let query: String = format!("SELECT lastid FROM PullServers WHERE name=:name");
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_iter(
@@ -2340,7 +2278,7 @@ impl DbConnection for MysqlConnection {
         }
     }
 
-    fn get_pull_server_lastcheckid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
+    fn get_pull_server_lastcheckid(&self, server: &str) -> Result<Option<String>> {
         let query: String = format!("SELECT lastcheckid FROM PullServers WHERE name=:name");
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_iter(
@@ -2367,7 +2305,7 @@ impl DbConnection for MysqlConnection {
         }
     }
 
-    fn get_pull_server_lastclickid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
+    fn get_pull_server_lastclickid(&self, server: &str) -> Result<Option<String>> {
         let query: String = format!("SELECT lastclickuuid FROM PullServers WHERE name=:name");
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_iter(
@@ -2401,7 +2339,7 @@ impl DbConnection for MysqlConnection {
         seconds: u64,
         include_history: bool,
         limit: u64,
-    ) -> Result<Vec<StationCheckItem>, Box<dyn Error>> {
+    ) -> Result<Vec<StationCheckItem>> {
         let table_name = if include_history {
             "StationCheckHistory"
         } else {
@@ -2464,7 +2402,7 @@ impl DbConnection for MysqlConnection {
         clickuuid: Option<String>,
         seconds: u64,
         limit: u64,
-    ) -> Result<Vec<StationClickItem>, Box<dyn Error>> {
+    ) -> Result<Vec<StationClickItem>> {
         let where_seconds = if seconds > 0 {
             format!(
                 "AND TIMESTAMPDIFF(SECOND,ClickTimestamp,UTC_TIMESTAMP())<{seconds}",
@@ -2523,7 +2461,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<ExtraInfo>, Box<dyn Error>> {
+    ) -> Result<Vec<ExtraInfo>> {
         let order = filter_order_1_n(&order)?;
         let mut params: Vec<Value> = Vec::with_capacity(1);
         let mut items = vec![];
@@ -2565,7 +2503,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<ExtraInfo>, Box<dyn Error>> {
+    ) -> Result<Vec<ExtraInfo>> {
         let order = filter_order_1_n(&order)?;
         let query: String;
         let reverse_string = if reverse { "DESC" } else { "ASC" };
@@ -2619,7 +2557,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<DBCountry>, Box<dyn Error>> {
+    ) -> Result<Vec<DBCountry>> {
         let order = filter_order_1_n(&order)?;
         let query: String;
         let reverse_string = if reverse { "DESC" } else { "ASC" };
@@ -2673,7 +2611,7 @@ impl DbConnection for MysqlConnection {
         hidebroken: bool,
         offset: u64,
         limit: u64,
-    ) -> Result<Vec<State>, Box<dyn Error>> {
+    ) -> Result<Vec<State>> {
         let mut params: Vec<Value> = Vec::with_capacity(1);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
         let hidebroken_string = if hidebroken {
@@ -2711,10 +2649,7 @@ impl DbConnection for MysqlConnection {
 
     /// Get items from a single column from Station table, add number of occurences
     /// Supports columns with multiple values that are split by komma
-    fn get_stations_multi_items(
-        &self,
-        column_name: &str,
-    ) -> Result<HashMap<String, (u32, u32)>, Box<dyn Error>> {
+    fn get_stations_multi_items(&self, column_name: &str) -> Result<HashMap<String, (u32, u32)>> {
         let mut items = HashMap::new();
         let mut conn = self.pool.get_conn()?;
         let result = conn.exec_iter(
@@ -2747,7 +2682,7 @@ impl DbConnection for MysqlConnection {
         &self,
         table_name: &str,
         column_name: &str,
-    ) -> Result<HashMap<String, (u32, u32)>, Box<dyn Error>> {
+    ) -> Result<HashMap<String, (u32, u32)>> {
         let mut items = HashMap::new();
         let mut conn = self.pool.get_conn()?;
         let result = conn.exec_iter(
@@ -2811,31 +2746,31 @@ fn filter_order_streaming_server(order: &str) -> &str {
     }
 }
 
-fn filter_order_1_n(order: &str) -> Result<&str, Box<dyn Error>> {
+fn filter_order_1_n(order: &str) -> Result<&str> {
     match order {
         "name" => Ok("name"),
         "stationcount" => Ok("stationcount"),
-        _ => Err(Box::new(DbError::IllegalOrderError(String::from(order)))),
+        _ => return Err(DbError::IllegalOrderError(String::from(order)))?,
     }
 }
 
-fn fix_url(u: &str, allow_empty: bool) -> Result<String, Box<dyn std::error::Error>> {
+fn fix_url(u: &str, allow_empty: bool) -> anyhow::Result<String> {
     let url_str = u.trim();
     if url_str.is_empty() {
         if allow_empty {
             return Ok(url_str.to_string());
         } else {
-            return Err(Box::new(DbError::AddStationError(String::from(
+            return Err(DbError::AddStationError(String::from(
                 "empty url not allowed",
-            ))));
+            )))?;
         }
     }
     let url = Url::parse(url_str)?;
     let scheme = url.scheme().to_lowercase();
     if !scheme.eq("http") && !scheme.eq("https") {
-        return Err(Box::new(DbError::AddStationError(String::from(
+        return Err(DbError::AddStationError(String::from(
             "unknown url scheme",
-        ))));
+        )))?;
     }
     let url = url.to_string();
     Ok(url)

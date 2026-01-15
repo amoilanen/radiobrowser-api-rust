@@ -22,7 +22,7 @@ use prometheus_exporter::RegistryLinks;
 
 use api_response::ApiResponse;
 
-use std::error::Error;
+use anyhow::Result;
 use std::convert::TryInto;
 use std::thread;
 use std::time::Duration;
@@ -82,7 +82,7 @@ fn get_only_first_item(mut stations: Vec<DbStationItem>) -> Option<DbStationItem
     }
 }
 
-fn dns_resolve(format : &str) -> Result<ApiResponse, Box<dyn Error>> {
+fn dns_resolve(format : &str) -> Result<ApiResponse> {
     let hostname = "all.api.radio-browser.info";
     let ips: Vec<std::net::IpAddr> = lookup_host(hostname)?.collect();
     let mut list: Vec<ServerEntry> = Vec::new();
@@ -99,7 +99,7 @@ fn dns_resolve(format : &str) -> Result<ApiResponse, Box<dyn Error>> {
     }
 }
 
-fn encode_changes(list : Vec<StationHistoryCurrent>, format : &str) -> Result<ApiResponse, Box<dyn Error>> {
+fn encode_changes(list : Vec<StationHistoryCurrent>, format : &str) -> Result<ApiResponse> {
     Ok(match format {
         "csv" => {
             ApiResponse::Text(StationHistoryCurrent::serialize_changes_list_csv(list)?)
@@ -114,7 +114,7 @@ fn encode_changes(list : Vec<StationHistoryCurrent>, format : &str) -> Result<Ap
     })
 }
 
-fn encode_message(status: Result<String, Box<dyn Error>>, format : &str) -> Result<ApiResponse, Box<dyn Error>> {
+fn encode_message(status: Result<String>, format : &str) -> Result<ApiResponse> {
     Ok(match format {
         "json" => {
             match status {
@@ -132,7 +132,7 @@ fn encode_message(status: Result<String, Box<dyn Error>>, format : &str) -> Resu
     })
 }
 
-fn encode_station_url<A>(connection_readwrite: &A, station: Option<DbStationItem>, ip: &str, format : &str, seconds: u64, registry: RegistryLinks) -> Result<ApiResponse, Box<dyn Error>> where A: DbConnection + DbConnectionWrite {
+fn encode_station_url<A>(connection_readwrite: &A, station: Option<DbStationItem>, ip: &str, format : &str, seconds: u64, registry: RegistryLinks) -> Result<ApiResponse> where A: DbConnection + DbConnectionWrite {
     Ok(match station {
         Some(station) => {
             registry.clicks.inc();
@@ -162,7 +162,7 @@ fn encode_station_url<A>(connection_readwrite: &A, station: Option<DbStationItem
     })
 }
 
-fn encode_states(list : Vec<State>, format : &str) -> Result<ApiResponse, Box<dyn Error>> {
+fn encode_states(list : Vec<State>, format : &str) -> Result<ApiResponse> {
     Ok(match format {
         "csv" => {
             ApiResponse::Text(State::serialize_state_list_csv(list)?)
@@ -188,7 +188,7 @@ impl From<config::CacheType> for cache::GenericCacheType {
     }
 }
 
-fn encode_extra(list : Vec<ExtraInfo>, format : &str, tag_name: &str) -> Result<ApiResponse, Box<dyn Error>> {
+fn encode_extra(list : Vec<ExtraInfo>, format : &str, tag_name: &str) -> Result<ApiResponse> {
     Ok(match format {
         "csv" => {
             ApiResponse::Text(ExtraInfo::serialize_extra_list_csv(list)?)
@@ -301,7 +301,7 @@ pub fn start<DBWrite: 'static, DBRead: 'static>(
     }
 }
 
-fn get_status<A>(connection_readonly: &A) -> Result<Status, Box<dyn std::error::Error>> where A: DbConnection {
+fn get_status<A>(connection_readonly: &A) -> Result<Status> where A: DbConnection {
     let version = env!("CARGO_PKG_VERSION");
     Ok(
         Status::new(
@@ -361,7 +361,7 @@ fn log_to_file(file_name: &str, line: &str) {
     }
 }
 
-fn clean_url(original_url: &str) -> Result<&str, Box<dyn Error>>{
+fn clean_url(original_url: &str) -> Result<&str>{
     let url_without_query: Vec<&str> = original_url.split("?").collect();
     if url_without_query.len() > 0 {
         let matches = url_without_query[0].matches("/");
@@ -380,7 +380,7 @@ fn clean_url(original_url: &str) -> Result<&str, Box<dyn Error>>{
         };
         Ok(filtered)
     }else{
-        return Err(Box::new(ApiError::InternalError(format!("Invalid url split result: {}", original_url))));
+        return Err(ApiError::InternalError(format!("Invalid url split result: {}", original_url)))?;
     }
 }
 
@@ -465,7 +465,7 @@ fn handle_cached_connection<DBRead,DBWrite>(
     config: Config,
     registry: RegistryLinks,
     mut cache: cache::GenericCache,
-) -> Result<rouille::Response, Box<dyn std::error::Error>> where
+) -> Result<rouille::Response> where
     DBRead: DbConnection,
     DBWrite: DbConnection + DbConnectionWrite
 {
@@ -624,7 +624,7 @@ fn do_api_calls<DBRead,DBWrite>(
     base_url: String,
     content_type: &str,
     remote_ip: String,
-) -> Result<(bool, ApiResponse), Box<dyn Error>> where
+) -> Result<(bool, ApiResponse)> where
     DBWrite: DbConnection + DbConnectionWrite,
     DBRead: DbConnection,
 {
