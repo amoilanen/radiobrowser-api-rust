@@ -2,7 +2,6 @@ mod pull_error;
 mod uuid_with_time;
 
 pub use crate::pull::uuid_with_time::UuidWithTime;
-use std::error::Error;
 use std::convert::TryFrom;
 
 use reqwest::blocking::Client;

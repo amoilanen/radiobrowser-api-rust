@@ -20,6 +20,7 @@ use reqwest::blocking::Client;
 use signal_hook;
 use signal_hook::consts::SIGHUP;
 use signal_hook::iterator::Signals;
+use anyhow::Result;
 use std::error::Error;
 use std::time::Duration;
 use std::time::Instant;
@@ -255,7 +256,7 @@ fn mainloopitem(
     mut connection_readwrite: MysqlConnection,
     connection_readonly: MysqlConnection,
     config: Config,
-) -> Result<(), Box<dyn Error>> {
+) -> Result<()> {
     trace!("mainloopitem()");
     if config.no_migrations {
         if connection_readwrite.migrations_needed()? {
@@ -300,7 +301,7 @@ fn mainloopitem(
     Ok(())
 }
 
-fn mainloop() -> Result<(), Box<dyn Error>> {
+fn mainloop() -> Result<()> {
     // load config
     config::load_main_config()?;
     let config = {
@@ -390,7 +391,7 @@ fn mainloop() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<()> {
     mainloop()?;
     Ok(())
 }

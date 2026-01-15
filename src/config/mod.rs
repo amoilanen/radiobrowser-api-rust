@@ -11,7 +11,6 @@ use humantime;
 use humantime::DurationError;
 use once_cell::sync::OnceCell;
 use uuid::Uuid;
-use std::error::Error;
 use std::fs;
 use std::time::Duration;
 use std::{collections::HashMap, sync::Mutex};
@@ -26,7 +25,7 @@ static INSTANCE_STREAM_UPDATE: OnceCell<Mutex<Vec<DbStationItemEditor>>> = OnceC
 static INSTANCE_LANGUAGE_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 static INSTANCE_TAG_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 
-pub fn load_main_config() -> Result<(), Box<dyn Error>> {
+pub fn load_main_config() -> anyhow::Result<()> {
     debug!("load_main_config()");
     
     // Parse command line arguments using clap's derive feature
@@ -85,16 +84,16 @@ pub fn load_main_config() -> Result<(), Box<dyn Error>> {
     
     trace!("Final config: {:#?}", config);
     let m = INSTANCE_CONFIG.get_or_init(|| Mutex::new(config.clone()));
-    *(m.lock()?) = config;
+    *(m.lock().expect("Unable to lock mutex (INSTANCE_CONFIG)")) = config;
     
     Ok(())
 }
 
-pub fn load_all_extra_configs(config: &Config) -> Result<(), Box<dyn Error>> {
+pub fn load_all_extra_configs(config: &Config) -> anyhow::Result<()> {
     match data_mapping_item::read_map_csv_file(&config.language_replace_filepath) {
         Ok(data) => {
             let m = INSTANCE_LANGUAGE_REPLACE.get_or_init(|| Mutex::new(data.clone()));
-            *(m.lock()?) = data;
+            *(m.lock().expect("Unable to lock mutex (INSTANCE_LANGUAGE_REPLACE)")) = data;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
@@ -104,7 +103,7 @@ pub fn load_all_extra_configs(config: &Config) -> Result<(), Box<dyn Error>> {
     match data_mapping_item::read_map_csv_file(&config.tag_replace_filepath) {
         Ok(data) => {
             let m = INSTANCE_TAG_REPLACE.get_or_init(|| Mutex::new(data.clone()));
-            *(m.lock()?) = data;
+            *(m.lock().expect("Unable to lock mutex (INSTANCE_TAG_REPLACE)")) = data;
         }
         Err(err) => warn!("Unable to load file '{}': {}", &config.tag_replace_filepath, err),
     }
@@ -115,7 +114,7 @@ pub fn load_all_extra_configs(config: &Config) -> Result<(), Box<dyn Error>> {
                 .map(|(key,value)| (key.to_lowercase(), value.to_lowercase()))
                 .collect();
             let m = INSTANCE_LANGUAGE_TO_CODE.get_or_init(|| Mutex::new(data_lower.clone()));
-            *(m.lock()?) = data_lower;
+            *(m.lock().expect("Unable to lock mutex (INSTANCE_LANGUAGE_TO_CODE)")) = data_lower;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
@@ -125,7 +124,7 @@ pub fn load_all_extra_configs(config: &Config) -> Result<(), Box<dyn Error>> {
     match data_mapping_item::read_map_csv_file(&config.iso_3166_2_filepath) {
         Ok(data) => {
             let m = INSTANCE_ISO_3166_2.get_or_init(|| Mutex::new(data.clone()));
-            *(m.lock()?) = data;
+            *(m.lock().expect("Unable to lock mutex (INSTANCE_ISO_3166_2)")) = data;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
@@ -135,7 +134,7 @@ pub fn load_all_extra_configs(config: &Config) -> Result<(), Box<dyn Error>> {
     match data_mapping_item::read_list_csv_file(&config.streams_to_delete_filepath) {
         Ok(data) => {
             let m = INSTANCE_STREAM_DELETE.get_or_init(|| Mutex::new(data.clone()));
-            *(m.lock()?) = data;
+            *(m.lock().expect("Unable to lock mutex (INSTANCE_STREAM_DELETE)")) = data;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
@@ -145,7 +144,7 @@ pub fn load_all_extra_configs(config: &Config) -> Result<(), Box<dyn Error>> {
     match data_mapping_item::read_list_station_json_file(&config.streams_to_update_filepath) {
         Ok(data) => {
             let m = INSTANCE_STREAM_UPDATE.get_or_init(|| Mutex::new(data.clone()));
-            *(m.lock()?) = data;
+            *(m.lock().expect("Unable to lock mutex (INSTANCE_STREAM_UPDATE)")) = data;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
@@ -286,7 +285,7 @@ fn parse_duration(duration_str: &str) -> Result<Duration, DurationError> {
     Ok(duration_str.parse::<humantime::Duration>()?.into())
 }
 
-fn load_config_from_file(config_file_path: &str, config: &mut Config) -> Result<(), Box<dyn Error>> {
+fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow::Result<()> {
     let contents = fs::read_to_string(config_file_path)?;
     let toml_config = toml::from_str::<toml::Value>(&contents)?;
     
@@ -375,10 +374,10 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> Result<
                     "builtin" => CacheType::BuiltIn,
                     "redis" => CacheType::Redis,
                     "memcached" => CacheType::Memcached,
-                    _ => return Err(Box::new(ConfigError::TypeError(
+                    _ => return Err(ConfigError::TypeError(
                         "cache-type".into(),
                         "possible values are none,builtin,redis,memcached".into(),
-                    ))),
+                    ))?,
                 };
             }
         }
@@ -411,7 +410,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> Result<
     Ok(())
 }
 
-fn update_config_string(config: &toml::Value, key: &str, value: &mut String) -> Result<bool, Box<dyn Error>> {
+fn update_config_string(config: &toml::Value, key: &str, value: &mut String) -> anyhow::Result<bool> {
     if let Some(setting) = config.get(key) {
         if setting.is_str() {
             if let Some(setting_str) = setting.as_str() {
@@ -419,10 +418,10 @@ fn update_config_string(config: &toml::Value, key: &str, value: &mut String) -> 
                 return Ok(true);
             }
         } else {
-            return Err(Box::new(ConfigError::TypeError(
+            return Err(ConfigError::TypeError(
                 key.into(),
                 setting.to_string(),
-            )));
+            ))?;
         }
     }
     Ok(false)
@@ -432,7 +431,7 @@ fn update_config_number_i32(
     config: &toml::Value, 
     key: &str, 
     value: &mut i32
-) -> Result<bool, Box<dyn Error>> {
+) -> anyhow::Result<bool> {
     if let Some(setting) = config.get(key) {
         if setting.is_integer() {
             if let Some(setting_int) = setting.as_integer() {
@@ -442,18 +441,18 @@ fn update_config_number_i32(
                         return Ok(true);
                     },
                     Err(_) => {
-                        return Err(Box::new(ConfigError::TypeError(
+                        return Err(ConfigError::TypeError(
                             key.into(),
                             format!("Value {} cannot be converted to i32", setting_int),
-                        )));
+                        ))?;
                     }
                 }
             }
         } else {
-            return Err(Box::new(ConfigError::TypeError(
+            return Err(ConfigError::TypeError(
                 key.into(),
                 setting.to_string(),
-            )));
+            ))?;
         }
     }
     Ok(false)
@@ -463,7 +462,7 @@ fn update_config_number_u8(
     config: &toml::Value, 
     key: &str, 
     value: &mut u8
-) -> Result<bool, Box<dyn Error>> {
+) -> anyhow::Result<bool> {
     if let Some(setting) = config.get(key) {
         if setting.is_integer() {
             if let Some(setting_int) = setting.as_integer() {
@@ -473,18 +472,18 @@ fn update_config_number_u8(
                         return Ok(true);
                     },
                     Err(_) => {
-                        return Err(Box::new(ConfigError::TypeError(
+                        return Err(ConfigError::TypeError(
                             key.into(),
                             format!("Value {} cannot be converted to u8", setting_int),
-                        )));
+                        ))?;
                     }
                 }
             }
         } else {
-            return Err(Box::new(ConfigError::TypeError(
+            return Err(ConfigError::TypeError(
                 key.into(),
                 setting.to_string(),
-            )));
+            ))?;
         }
     }
     Ok(false)
@@ -494,7 +493,7 @@ fn update_config_number_u32(
     config: &toml::Value, 
     key: &str, 
     value: &mut u32
-) -> Result<bool, Box<dyn Error>> {
+) -> anyhow::Result<bool> {
     if let Some(setting) = config.get(key) {
         if setting.is_integer() {
             if let Some(setting_int) = setting.as_integer() {
@@ -504,18 +503,18 @@ fn update_config_number_u32(
                         return Ok(true);
                     },
                     Err(_) => {
-                        return Err(Box::new(ConfigError::TypeError(
+                        return Err(ConfigError::TypeError(
                             key.into(),
                             format!("Value {} cannot be converted to u32", setting_int),
-                        )));
+                        ))?;
                     }
                 }
             }
         } else {
-            return Err(Box::new(ConfigError::TypeError(
+            return Err(ConfigError::TypeError(
                 key.into(),
                 setting.to_string(),
-            )));
+            ))?;
         }
     }
     Ok(false)
@@ -525,7 +524,7 @@ fn update_config_number_u64(
     config: &toml::Value, 
     key: &str, 
     value: &mut u64
-) -> Result<bool, Box<dyn Error>> {
+) -> anyhow::Result<bool> {
     if let Some(setting) = config.get(key) {
         if setting.is_integer() {
             if let Some(setting_int) = setting.as_integer() {
@@ -535,18 +534,18 @@ fn update_config_number_u64(
                         return Ok(true);
                     },
                     Err(_) => {
-                        return Err(Box::new(ConfigError::TypeError(
+                        return Err(ConfigError::TypeError(
                             key.into(),
                             format!("Value {} cannot be converted to u64", setting_int),
-                        )));
+                        ))?;
                     }
                 }
             }
         } else {
-            return Err(Box::new(ConfigError::TypeError(
+            return Err(ConfigError::TypeError(
                 key.into(),
                 setting.to_string(),
-            )));
+            ))?;
         }
     }
     Ok(false)
@@ -556,7 +555,7 @@ fn update_config_number_usize(
     config: &toml::Value, 
     key: &str, 
     value: &mut usize
-) -> Result<bool, Box<dyn Error>> {
+) -> anyhow::Result<bool> {
     if let Some(setting) = config.get(key) {
         if setting.is_integer() {
             if let Some(setting_int) = setting.as_integer() {
@@ -566,24 +565,24 @@ fn update_config_number_usize(
                         return Ok(true);
                     },
                     Err(_) => {
-                        return Err(Box::new(ConfigError::TypeError(
+                        return Err(ConfigError::TypeError(
                             key.into(),
                             format!("Value {} cannot be converted to usize", setting_int),
-                        )));
+                        ))?;
                     }
                 }
             }
         } else {
-            return Err(Box::new(ConfigError::TypeError(
+            return Err(ConfigError::TypeError(
                 key.into(),
                 setting.to_string(),
-            )));
+            ))?;
         }
     }
     Ok(false)
 }
 
-fn update_config_bool(config: &toml::Value, key: &str, value: &mut bool) -> Result<bool, Box<dyn Error>> {
+fn update_config_bool(config: &toml::Value, key: &str, value: &mut bool) -> anyhow::Result<bool> {
     if let Some(setting) = config.get(key) {
         if setting.is_bool() {
             if let Some(setting_bool) = setting.as_bool() {
@@ -591,10 +590,10 @@ fn update_config_bool(config: &toml::Value, key: &str, value: &mut bool) -> Resu
                 return Ok(true);
             }
         } else {
-            return Err(Box::new(ConfigError::TypeError(
+            return Err(ConfigError::TypeError(
                 key.into(),
                 setting.to_string(),
-            )));
+            ))?;
         }
     }
     Ok(false)
@@ -604,7 +603,7 @@ fn update_config_duration(
     config: &toml::Value, 
     key: &str, 
     value: &mut Duration
-) -> Result<bool, Box<dyn Error>> {
+) -> anyhow::Result<bool> {
     if let Some(setting) = config.get(key) {
         if setting.is_str() {
             if let Some(setting_str) = setting.as_str() {
@@ -612,10 +611,10 @@ fn update_config_duration(
                 return Ok(true);
             }
         } else {
-            return Err(Box::new(ConfigError::TypeError(
+            return Err(ConfigError::TypeError(
                 key.into(),
                 setting.to_string(),
-            )));
+            ))?;
         }
     }
     Ok(false)
