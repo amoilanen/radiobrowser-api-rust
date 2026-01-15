@@ -3,8 +3,8 @@ mod migrations;
 mod simple_migrate;
 
 use crate::db::db::DbConnectionWrite;
-use crate::db::models::DBCountry;
 use crate::db::db_error::DbError;
+use crate::db::models::DBCountry;
 use crate::db::models::DbStreamingServer;
 use crate::db::models::DbStreamingServerNew;
 use mysql::Opts;
@@ -16,6 +16,8 @@ use std;
 use std::collections::HashMap;
 
 use crate::api::data::Station;
+use crate::db::DbConnection;
+use crate::db::models::DbStationItem;
 use crate::db::models::ExtraInfo;
 use crate::db::models::State;
 use crate::db::models::StationChangeItemNew;
@@ -26,15 +28,13 @@ use crate::db::models::StationCheckStepItemNew;
 use crate::db::models::StationClickItem;
 use crate::db::models::StationClickItemNew;
 use crate::db::models::StationHistoryItem;
-use crate::db::models::DbStationItem;
-use crate::db::DbConnection;
 use celes::Country;
 use mysql;
-use mysql::prelude::*;
 use mysql::QueryResult;
 use mysql::Row;
 use mysql::TxOpts;
 use mysql::Value;
+use mysql::prelude::*;
 use std::error::Error;
 use uuid::Uuid;
 
@@ -228,22 +228,26 @@ impl MysqlConnection {
             .iter()
             .map(|item| item.stationuuid.clone())
             .collect();
-        let stationexists = MysqlConnection::station_exists_in_stations(transaction, &stationuuids)?;
+        let stationexists =
+            MysqlConnection::station_exists_in_stations(transaction, &stationuuids)?;
 
         let changeuuids: Vec<String> = stationchanges
             .iter()
             .map(|item| item.changeuuid.clone())
             .collect();
-        let changeexists = MysqlConnection::stationchange_exists_in_history(transaction, &changeuuids)?;
+        let changeexists =
+            MysqlConnection::stationchange_exists_in_history(transaction, &changeuuids)?;
 
         let mut hash_ids: HashSet<String> = HashSet::new();
         let mut list_insert: Vec<&StationChangeItemNew> = vec![];
         let mut list_update: Vec<&StationChangeItemNew> = vec![];
         for station in stationchanges {
             if !changeexists.contains(&station.changeuuid) {
-                if stationexists.contains(&station.stationuuid) || hash_ids.contains(&station.stationuuid) {
+                if stationexists.contains(&station.stationuuid)
+                    || hash_ids.contains(&station.stationuuid)
+                {
                     list_update.push(station);
-                }else{
+                } else {
                     list_insert.push(station);
                 }
                 hash_ids.insert(station.stationuuid.clone());
@@ -280,7 +284,8 @@ impl MysqlConnection {
 
         // update stations
         if list_update.len() > 0 {
-            transaction.exec_batch(r#"UPDATE Station SET
+            transaction.exec_batch(
+                r#"UPDATE Station SET
                 Name=:name,
                 Url=:url,
                 Homepage=:homepage,
@@ -296,22 +301,26 @@ impl MysqlConnection {
                 GeoLong=:geolong,
                 UrlCache="",
                 Creation=UTC_TIMESTAMP()
-            WHERE StationUuid=:stationuuid"#, list_update.iter().map(|change|params!{
-                "name" => &change.name,
-                "url" => &change.url,
-                "homepage" => &change.homepage,
-                "favicon" => &change.favicon,
-                "country" => &change.country,
-                "countrycode" => &change.countrycode,
-                "subcountry" => &change.state,
-                "iso_3166_2" => &change.iso_3166_2,
-                "language" => fix_multi_field(&change.language),
-                "tags" => fix_multi_field(&change.tags),
-                "changeuuid" => &change.changeuuid,
-                "geolat" => &change.geo_lat,
-                "geolong" => &change.geo_long,
-                "stationuuid" => &change.stationuuid,
-            }))?;
+            WHERE StationUuid=:stationuuid"#,
+                list_update.iter().map(|change| {
+                    params! {
+                        "name" => &change.name,
+                        "url" => &change.url,
+                        "homepage" => &change.homepage,
+                        "favicon" => &change.favicon,
+                        "country" => &change.country,
+                        "countrycode" => &change.countrycode,
+                        "subcountry" => &change.state,
+                        "iso_3166_2" => &change.iso_3166_2,
+                        "language" => fix_multi_field(&change.language),
+                        "tags" => fix_multi_field(&change.tags),
+                        "changeuuid" => &change.changeuuid,
+                        "geolat" => &change.geo_lat,
+                        "geolong" => &change.geo_long,
+                        "stationuuid" => &change.stationuuid,
+                    }
+                }),
+            )?;
         }
         Ok(hash_ids.into_iter().collect())
     }
@@ -455,7 +464,7 @@ impl DbConnectionWrite for MysqlConnection {
 
         Ok(stationuuid)
     }
-    
+
     fn insert_streaming_servers(
         &mut self,
         items: Vec<DbStreamingServerNew>,
@@ -573,49 +582,114 @@ impl DbConnectionWrite for MysqlConnection {
         self.pool.get_conn()?.exec_drop(query, tags)?;
         Ok(())
     }
-}
 
-impl DbConnection for MysqlConnection {
-    // Simple ping method for health checks - executes SELECT 1 query
-    fn ping(&self) -> Result<(), Box<dyn Error>> {
+    fn vote_for_station(
+        &self,
+        ip: &str,
+        station: Option<DbStationItem>,
+    ) -> Result<String, Box<dyn Error>> {
+        match station {
+            Some(station) => {
+                let mut conn = self.pool.get_conn()?;
+                // delete ipcheck entries after 1 day minutes
+                let query_1_delete = format!(
+                    r#"DELETE FROM IPVoteCheck WHERE TIME_TO_SEC(TIMEDIFF(UTC_TIMESTAMP,VoteTimestamp))>24*60*60"#
+                );
+                conn.exec_drop(query_1_delete, ())?;
+
+                // was there a vote from the ip in the last 1 day?
+                let query_2_vote_check =
+                    "SELECT StationID FROM IPVoteCheck WHERE StationID=:id AND IP=:ip";
+                let result_2_vote_check =
+                    conn.exec_iter(query_2_vote_check, params!(ip, "id" => station.id))?;
+                for resultsingle in result_2_vote_check {
+                    if let Ok(_) = resultsingle {
+                        // do not allow vote
+                        return Err(Box::new(DbError::VoteError(
+                            "you are voting for the same station too often".to_string(),
+                        )));
+                    }
+                }
+
+                // add vote entry
+                let query_3_insert_votecheck = "INSERT INTO IPVoteCheck(IP,StationID,VoteTimestamp) VALUES(:ip,:id,UTC_TIMESTAMP())";
+                let result_3_insert_votecheck = conn
+                    .exec_iter(query_3_insert_votecheck, params!(ip,"id" => station.id))?
+                    .affected_rows();
+                if result_3_insert_votecheck == 0 {
+                    return Err(Box::new(DbError::VoteError(
+                        "could not insert vote check".to_string(),
+                    )));
+                }
+
+                // vote for station
+                let query_4_update_votes = "UPDATE Station SET Votes=Votes+1 WHERE StationID=:id";
+                let result_4_update_votes = conn
+                    .exec_iter(query_4_update_votes, params!("id" => station.id))?
+                    .affected_rows();
+                if result_4_update_votes == 1 {
+                    Ok("voted for station successfully".to_string())
+                } else {
+                    Err(Box::new(DbError::VoteError(
+                        "could not find station with matching id".to_string(),
+                    )))
+                }
+            }
+            _ => Err(Box::new(DbError::VoteError(
+                "could not find station with matching id".to_string(),
+            ))),
+        }
+    }
+
+    fn increase_clicks(
+        &self,
+        ip: &str,
+        station: &DbStationItem,
+        seconds: u64,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
         let mut conn = self.pool.get_conn()?;
-        conn.query_drop("SELECT 1")?;
+        let query = "SELECT StationUuid, IP FROM StationClick WHERE StationUuid=:stationuuid AND IP=:ip AND TIME_TO_SEC(TIMEDIFF(UTC_TIMESTAMP(),ClickTimestamp))<:seconds";
+        let result = conn.exec_iter(
+            query,
+            params! {"stationuuid" => &station.stationuuid, ip, seconds},
+        )?;
+
+        for _ in result {
+            return Ok(false);
+        }
+
+        let query2 = "INSERT INTO StationClick(IP,StationUuid,ClickUuid,ClickTimestamp,InsertTime) VALUES(:ip,:stationuuid,UUID(),UTC_TIMESTAMP(),UTC_TIMESTAMP())";
+        let result2 = conn
+            .exec_iter(
+                query2,
+                params! {"stationuuid" => &station.stationuuid, "ip" => ip},
+            )?
+            .affected_rows();
+
+        let query3 =
+            "UPDATE Station SET ClickTimestamp=UTC_TIMESTAMP() WHERE StationUuid=:stationuuid";
+        let result3 = conn
+            .exec_iter(query3, params! {"stationuuid" => &station.stationuuid})?
+            .affected_rows();
+
+        if result2 == 1 && result3 == 1 {
+            return Ok(true);
+        } else {
+            return Ok(false);
+        }
+    }
+
+    fn resethistory(&mut self) -> Result<(), mysql::Error> {
+        trace!("resethistory()");
+        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
+        transaction.query_drop("DELETE FROM StationHistory;")?;
+        trace!("resethistory() deletion done");
+        transaction.query_drop(r#"INSERT INTO StationHistory(Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,Source)
+                                                      SELECT Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,"{}" FROM Station"#)?;
+        trace!("resethistory() reinsert done");
+        transaction.commit()?;
         Ok(())
     }
-
-    fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>, mysql::Error> {
-        let mut conn = self.pool.get_conn()?;
-        let query = format!(
-            "SELECT StationUuid,Name,Url,Homepage,Favicon,Tags,CountryCode,CountrySubdivisionCode,LanguageCodes,GeoLat,GeoLong FROM Station ORDER BY StationID ASC"
-        );
-        let list =
-        conn.query_map(query, |(stationuuid, name, url, homepage, favicon, tags, countrycode, iso_3166_2, languagecodes, geo_lat, geo_long)| {
-            DbStationItemEditor {
-                stationuuid,
-                url,
-                name,
-                homepage,
-                favicon,
-                tags,
-                countrycode,
-                iso_3166_2,
-                languagecodes,
-                geo_lat,
-                geo_long,
-            }
-        })?;
-        Ok(list)
-    }
-
-    fn get_stations_uuid_order_by_changes(&mut self, min_change_count: u32) -> Result<Vec<String>, Box<dyn Error>> {
-        let query = format!(r#"SELECT StationUuid, COUNT(*) AS change_count FROM StationHistory GROUP BY StationUuid HAVING change_count > {} ORDER BY change_count DESC"#, min_change_count);
-        let mut conn = self.pool.get_conn()?;
-        let list = conn.query_map(query,|(stationuuid,_count):(String, u32)| {
-            stationuuid
-        })?;
-        Ok(list)
-    }
-
     fn update_station_editor(&mut self, station: &DbStationItemEditor) -> Result<(), mysql::Error> {
         trace!("update_station_editor({})", station.stationuuid);
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
@@ -646,7 +720,7 @@ impl DbConnection for MysqlConnection {
                 "geolat" => &station.geo_lat,
                 "geolong" => &station.geo_long,
                 "stationuuid" => &station.stationuuid,
-            }
+            },
         )?;
         let query = r#"UPDATE StationHistory SET
                 Name=:name,
@@ -675,14 +749,17 @@ impl DbConnection for MysqlConnection {
                 "geolat" => &station.geo_lat,
                 "geolong" => &station.geo_long,
                 "stationuuid" => &station.stationuuid,
-            }
+            },
         )?;
         transaction.commit()?;
         Ok(())
     }
 
-    fn update_station_auto(&mut self, station: &DbStationItem, reason: &str) -> Result<(), mysql::Error>
-    {
+    fn update_station_auto(
+        &mut self,
+        station: &DbStationItem,
+        reason: &str,
+    ) -> Result<(), mysql::Error> {
         trace!("update_station_auto({})", station.stationuuid);
         let query = r#"UPDATE Station SET
                 Name=:name,
@@ -717,7 +794,7 @@ impl DbConnection for MysqlConnection {
                 "geolong" => &station.geo_long,
                 "stationuuid" => &station.stationuuid,
                 "changeuuid" => Uuid::new_v4().as_hyphenated().to_string(),
-            }
+            },
         )?;
         MysqlConnection::backup_stations_by_uuid(
             &mut transaction,
@@ -759,12 +836,18 @@ impl DbConnection for MysqlConnection {
         Ok(())
     }
 
-    fn calc_country_subdivision_field(&mut self, map: &HashMap<String, String>) -> Result<(), mysql::Error>
-    {
+    fn calc_country_subdivision_field(
+        &mut self,
+        map: &HashMap<String, String>,
+    ) -> Result<(), mysql::Error> {
         trace!("calc_country_subdivision_field() starting..");
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
-        transaction.query_drop("UPDATE Station SET CountrySubdivisionCode=UPPER(CountrySubdivisionCode)")?;
-        transaction.query_drop("UPDATE StationHistory SET CountrySubdivisionCode=UPPER(CountrySubdivisionCode)")?;
+        transaction.query_drop(
+            "UPDATE Station SET CountrySubdivisionCode=UPPER(CountrySubdivisionCode)",
+        )?;
+        transaction.query_drop(
+            "UPDATE StationHistory SET CountrySubdivisionCode=UPPER(CountrySubdivisionCode)",
+        )?;
         transaction.commit()?;
 
         trace!("calc_country_subdivision_field() 1");
@@ -776,42 +859,13 @@ impl DbConnection for MysqlConnection {
         trace!("calc_country_subdivision_field() 2");
         let query_update = "UPDATE Station SET Subcountry=:name WHERE CountrySubdivisionCode=:code";
         transaction.exec_batch(query_update, &list)?;
-        let query_update = "UPDATE StationHistory SET Subcountry=:name WHERE CountrySubdivisionCode=:code";
+        let query_update =
+            "UPDATE StationHistory SET Subcountry=:name WHERE CountrySubdivisionCode=:code";
         transaction.exec_batch(query_update, list)?;
         trace!("calc_country_subdivision_field() 3");
         transaction.commit()?;
         trace!("calc_country_subdivision_field() finished");
         Ok(())
-    }
-
-    fn get_duplicated_stations(
-        &self,
-        column_key: &str,
-        max_duplicates: usize,
-    ) -> Result<Vec<String>, mysql::Error> {
-        trace!(
-            "get_duplicated_stations({},{}) started..",
-            column_key,
-            max_duplicates
-        );
-        let mut list = vec![];
-        if max_duplicates > 0 {
-            let mut conn = self.pool.get_conn()?;
-            let urls: Vec<String> = conn.exec_map(format!("SELECT {column_key},COUNT({column_key}) as cc FROM Station WHERE {column_key} IS NOT NULL GROUP BY {column_key} HAVING cc>:max_duplicates", column_key = column_key),
-                params!(max_duplicates),
-                |(url, _count):(String, u32)| url
-            )?;
-            for url in urls.iter() {
-                let uuids: Vec<String> = conn.exec_map(
-                    format!("SELECT StationUuid FROM Station WHERE {column_key}=:url ORDER BY clickcount DESC, Votes DESC, StationUuid LIMIT :max_duplicates,1000", column_key = column_key),
-                    params!(max_duplicates,url),
-                    |uuid| {
-                        uuid
-                    })?;
-                list.extend(uuids);
-            }
-        }
-        Ok(list)
     }
 
     fn delete_stations(&self, stationuuids: &[String]) -> Result<(), mysql::Error> {
@@ -845,7 +899,10 @@ impl DbConnection for MysqlConnection {
         let query = "WITH myrows AS (select StationUuid,ChangeUuid,StationChangeID,ROW_NUMBER() OVER (PARTITION BY StationUuid ORDER BY Creation DESC) AS rn FROM StationHistory) SELECT StationChangeID FROM myrows WHERE rn > :entries;";
         let mut conn = self.pool.get_conn()?;
         let list: Vec<u64> = conn.exec_map(query, params!(entries), |(changeid,)| changeid)?;
-        conn.exec_batch("DELETE FROM StationHistory WHERE StationChangeID=:changeid", list.iter().map(|changeid| params!(changeid)))?;
+        conn.exec_batch(
+            "DELETE FROM StationHistory WHERE StationChangeID=:changeid",
+            list.iter().map(|changeid| params!(changeid)),
+        )?;
         Ok(())
     }
 
@@ -887,19 +944,10 @@ impl DbConnection for MysqlConnection {
         trace!("delete_change_by_uuid()");
         let mut conn = self.pool.get_conn()?;
         let query = "DELETE FROM StationHistory WHERE ChangeUuid=:uuid;";
-        conn.exec_batch(query, changeuuids.iter().map(|uuid| params!("uuid" => uuid)))?;
-        Ok(())
-    }
-
-    fn resethistory(&mut self) -> Result<(), mysql::Error> {
-        trace!("resethistory()");
-        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
-        transaction.query_drop("DELETE FROM StationHistory;")?;
-        trace!("resethistory() deletion done");
-        transaction.query_drop(r#"INSERT INTO StationHistory(Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,Source)
-                                                      SELECT Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,"{}" FROM Station"#)?;
-        trace!("resethistory() reinsert done");
-        transaction.commit()?;
+        conn.exec_batch(
+            query,
+            changeuuids.iter().map(|uuid| params!("uuid" => uuid)),
+        )?;
         Ok(())
     }
 
@@ -929,752 +977,6 @@ impl DbConnection for MysqlConnection {
         Ok(())
     }
 
-    fn get_station_count_broken(&self) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number(
-            "SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=0 OR LastCheckOK IS NULL",
-        )
-    }
-
-    fn get_station_count_working(&self) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=1")
-    }
-
-    fn get_tag_count(&self) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number(r#"SELECT COUNT(*) AS StationCount FROM TagCache"#)
-    }
-
-    fn get_country_count(&self) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number(
-            r#"SELECT COUNT(DISTINCT(Country)) AS StationCount FROM Station"#,
-        )
-    }
-
-    fn get_language_count(&self) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number(r#"SELECT COUNT(*) AS StationCount FROM LanguageCache"#)
-    }
-
-    fn get_click_count_last_hour(&self) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number(r#"SELECT COUNT(*) FROM StationClick WHERE TIMESTAMPDIFF(MINUTE,ClickTimestamp,UTC_TIMESTAMP())<=60;"#)
-    }
-
-    fn get_click_count_last_day(&self) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number(r#"SELECT COUNT(*) FROM StationClick WHERE TIMESTAMPDIFF(HOUR,ClickTimestamp,UTC_TIMESTAMP())<=24;"#)
-    }
-
-    /**
-     * Get number of stations that do not have any checks in the last x hours
-     */
-    fn get_station_count_todo(&self, hours: u32) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL :hours HOUR", params!(hours))
-    }
-
-    fn get_unchecked_stations(
-        &mut self,
-        itemcount: u32,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let query = format!("SELECT {columns} FROM Station WHERE LastLocalCheckTime IS NULL ORDER BY RAND() LIMIT {limit}", columns = MysqlConnection::COLUMNS, limit = itemcount);
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, ())?;
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_stations_to_check(
-        &mut self,
-        hours: u64,
-        itemcount: u32,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let query = format!("SELECT {columns} FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL {interval} HOUR ORDER BY RAND() LIMIT {limit}", columns = MysqlConnection::COLUMNS, interval = hours, limit = itemcount);
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, ())?;
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_servers_to_check(
-        &mut self,
-        hours: u32,
-        chunksize: u32,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
-        let query = format!(
-            "SELECT Id, Uuid, Url, StatusUrl, Error, Admin, Location, Software FROM StreamingServers WHERE UpdatedAt IS NULL OR UpdatedAt < UTC_TIMESTAMP() - INTERVAL :hours HOUR LIMIT :chunksize"
-        );
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_map(
-            query,
-            params!(hours, chunksize),
-            |(id, uuid, url, statusurl, error, admin, location, software)| {
-                DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
-            },
-        )?;
-        Ok(results)
-    }
-
-    fn get_streaming_servers_by_url(
-        &mut self,
-        items: Vec<String>,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
-        if items.len() > 0 {
-            let mut conn = self.pool.get_conn()?;
-            let search_query: Vec<&str> = (0..items.len()).map(|_item| "?").collect();
-            let query = format!(
-                "SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Url IN ({})",
-                search_query.join(",")
-            );
-            let list =
-                conn.exec_map(query, items, |(id, uuid, url, statusurl, error, admin, location, software)| {
-                    DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
-                })?;
-            Ok(list)
-        } else {
-            Ok(vec![])
-        }
-    }
-
-    fn get_streaming_servers(
-        &self,
-        order: &str,
-        reverse: bool,
-        offset: u64,
-        limit: u64,
-        hidebroken: bool,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
-        let mut conn = self.pool.get_conn()?;
-        let order = filter_order_streaming_server(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_where = if hidebroken { "WHERE Error IS NULL" } else { "" };
-        let query = format!("SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, hidebroken = hidebroken_where);
-        let list = conn.query_map(query, |(id, uuid, url, statusurl, error, admin, location, software)| {
-            DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
-        })?;
-        Ok(list)
-    }
-
-    fn get_streaming_servers_by_uuids(
-        &self,
-        uuids: Vec<String>,
-        order: &str,
-        reverse: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
-        if uuids.len() > 0 {
-            let mut conn = self.pool.get_conn()?;
-            let order = filter_order_streaming_server(order);
-            let reverse_string = if reverse { "DESC" } else { "ASC" };
-            let search_query: Vec<&str> = (0..uuids.len()).map(|_item| "?").collect();
-            let query = format!("SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Uuid IN ({search}) ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, search = search_query.join(","));
-            let list =
-                conn.exec_map(query, uuids, |(id, uuid, url, statusurl, error, admin, location, software)| {
-                    DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
-                })?;
-            Ok(list)
-        } else {
-            Ok(vec![])
-        }
-    }
-
-    fn get_streaming_servers_by_station_uuids(
-        &self,
-        uuids: Vec<String>,
-        order: &str,
-        reverse: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
-        if uuids.len() > 0 {
-            let mut conn = self.pool.get_conn()?;
-            let urls: Vec<_> = self
-                .get_stations_by_uuid(uuids)?
-                .drain(..)
-                .filter_map(|station| Url::parse(&station.url_resolved).ok())
-                .map(|mut url| {
-                    url.set_path("/");
-                    url.set_query(None);
-                    url.set_fragment(None);
-                    url.to_string()
-                })
-                .collect();
-
-            let order = filter_order_streaming_server(order);
-            let reverse_string = if reverse { "DESC" } else { "ASC" };
-            if urls.len() > 0 {
-                let search_query: Vec<&str> = (0..urls.len()).map(|_item| "?").collect();
-                let query = format!("SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Url IN ({search}) ORDER BY {order} {reverse} LIMIT {offset},{limit}",order = order, reverse = reverse_string, offset = offset, limit = limit, search = search_query.join(","));
-                let list =
-                    conn.exec_map(query, urls, |(id, uuid, url, statusurl, error, admin, location, software)| {
-                        DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
-                    })?;
-                Ok(list)
-            } else {
-                Ok(vec![])
-            }
-        } else {
-            Ok(vec![])
-        }
-    }
-
-    fn get_station_by_uuid(&self, id_str: &str) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let query = format!(
-            "SELECT {columns} from Station WHERE StationUuid=? ORDER BY Name",
-            columns = MysqlConnection::COLUMNS
-        );
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, (id_str,))?;
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_stations_by_uuid(&self, uuids: Vec<String>) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let search_params: Vec<Value> = uuids.iter().map(|item| item.clone().into()).collect();
-        let search_query: Vec<&str> = (0..search_params.len()).map(|_item| "?").collect();
-
-        if search_query.len() > 0 {
-            let query_select_stations_by_uuid = format!(
-                "SELECT {columns} FROM Station WHERE StationUuid IN ({items})",
-                items = search_query.join(","),
-                columns = MysqlConnection::COLUMNS
-            );
-            let mut conn = self.pool.get_conn()?;
-            let result = conn.exec_iter(query_select_stations_by_uuid, search_params)?;
-            self.get_list_from_query_result(result)
-        } else {
-            Ok(vec![])
-        }
-    }
-
-    fn get_deletable_never_working(&self, seconds: u64) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOkTime IS NULL AND Creation < UTC_TIMESTAMP() - INTERVAL :seconds SECOND", params!(seconds))
-    }
-
-    fn get_deletable_were_working(&self, seconds: u64) -> Result<u64, Box<dyn Error>> {
-        self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=0 AND LastCheckOkTime IS NOT NULL AND LastCheckOkTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND", params!(seconds))
-    }
-
-    fn get_stations_broken(
-        &self,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        self.get_stations_query(format!(
-            "SELECT {columns} from Station WHERE LastCheckOK=FALSE ORDER BY rand() LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            offset = offset,
-            limit = limit
-        ))
-    }
-
-    fn get_stations_topvote(
-        &self,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let query: String;
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        query = format!(
-            "SELECT {columns} from Station {where} ORDER BY Votes DESC LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            where = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
-        self.get_stations_query(query)
-    }
-
-    fn get_stations_topclick(
-        &self,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let query: String;
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        query = format!(
-            "SELECT {columns} from Station {where} ORDER BY clickcount DESC LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            where = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
-        self.get_stations_query(query)
-    }
-
-    fn get_stations_lastclick(
-        &self,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let query: String;
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        query = format!(
-            "SELECT {columns} from Station {where} ORDER BY ClickTimestamp DESC LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            where = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
-        self.get_stations_query(query)
-    }
-
-    fn get_stations_lastchange(
-        &self,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let query: String;
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        query = format!(
-            "SELECT {columns} from Station {where} ORDER BY Creation DESC LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            where = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
-        self.get_stations_query(query)
-    }
-
-    fn get_stations_by_column(
-        &self,
-        column_name: &str,
-        search: String,
-        exact: bool,
-        order: &str,
-        reverse: bool,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " AND LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        let query: String = if exact {
-            format!("SELECT {columns} from Station WHERE LOWER({column_name})=? {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}", columns = MysqlConnection::COLUMNS, order = order, reverse = reverse_string, hidebroken = hidebroken_string, offset = offset, limit = limit, column_name = column_name)
-        } else {
-            format!("SELECT {columns} from Station WHERE LOWER({column_name}) LIKE CONCAT('%',?,'%') {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}", columns = MysqlConnection::COLUMNS, order = order, reverse = reverse_string, hidebroken = hidebroken_string, offset = offset, limit = limit, column_name = column_name)
-        };
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, (search.to_lowercase(),))?;
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_stations_by_column_multiple(
-        &self,
-        column_name: &str,
-        search: Option<String>,
-        exact: bool,
-        order: &str,
-        reverse: bool,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " AND LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        let query: String = if exact {
-            format!(
-                r"SELECT {columns} from Station WHERE ({column_name}=?
-             OR {column_name} LIKE CONCAT('%,',?,',%')
-             OR {column_name} LIKE CONCAT(?,',%')
-             OR {column_name} LIKE CONCAT('%,',?))
-             {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                columns = MysqlConnection::COLUMNS,
-                order = order,
-                reverse = reverse_string,
-                hidebroken = hidebroken_string,
-                offset = offset,
-                limit = limit,
-                column_name = column_name
-            )
-        } else {
-            format!("SELECT {columns} from Station WHERE {column_name} LIKE CONCAT('%',?,'%') {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}", columns = MysqlConnection::COLUMNS, order = order, reverse = reverse_string, hidebroken = hidebroken_string, offset = offset, limit = limit, column_name = column_name)
-        };
-        let mut conn = self.pool.get_conn()?;
-        let results = if exact {
-            conn.exec_iter(query, (&search, &search, &search, &search))?
-        } else {
-            conn.exec_iter(query, (search,))?
-        };
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_stations_by_server_uuids(
-        &self,
-        uuids: Vec<String>,
-        order: &str,
-        reverse: bool,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " AND LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        let uuids_query: Vec<&str> = (0..uuids.len()).map(|_item| "?").collect();
-        let uuids_str = uuids_query.join(",");
-        let query = format!("SELECT {columns} from Station WHERE ServerUuid IN ({search}) {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}", columns = MysqlConnection::COLUMNS, order = order, reverse = reverse_string, hidebroken = hidebroken_string, offset = offset, limit = limit, search = uuids_str);
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, uuids)?;
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_stations_by_all(
-        &self,
-        order: &str,
-        reverse: bool,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-
-        let query: String = format!("SELECT {columns} from Station {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS, order = order, reverse = reverse_string,
-            hidebroken = hidebroken_string, offset = offset, limit = limit);
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, ())?;
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_stations_advanced(
-        &self,
-        name: Option<String>,
-        name_exact: bool,
-        country: Option<String>,
-        country_exact: bool,
-        countrycode: Option<String>,
-        state: Option<String>,
-        state_exact: bool,
-        language: Option<String>,
-        language_exact: bool,
-        tag: Option<String>,
-        tag_exact: bool,
-        tag_list: Vec<String>,
-        codec: Option<String>,
-        bitrate_min: u64,
-        bitrate_max: u64,
-        has_geo_info: Option<bool>,
-        has_extended_info: Option<bool>,
-        is_https: Option<bool>,
-        geo_lat: Option<f64>,
-        geo_long: Option<f64>,
-        geo_distance: Option<f64>,
-        order: &str,
-        reverse: bool,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " AND LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        let mut columns = format!("{}", MysqlConnection::COLUMNS);
-        if let Some(geo_lat) = geo_lat {
-            if geo_lat >= -90.0 && geo_lat <= 90.0 {
-                if let Some(geo_long) = geo_long {
-                    if geo_long >= -180.0 && geo_long <= 180.0 {
-                        columns.push_str(&format!(",ST_Distance_Sphere(POINT(GeoLong,GeoLat),POINT({lng},{lat})) AS GeoDistance", lng = geo_long, lat = geo_lat));
-                    }
-                }
-            }
-        }
-        let mut query = format!(
-            "SELECT {columns} from Station WHERE",
-            columns = columns
-        );
-        query.push_str(" Bitrate >= :bitrate_min AND Bitrate <= :bitrate_max");
-        match has_geo_info {
-            Some(has_geo_info) => {
-                if has_geo_info {
-                    query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL");
-                } else {
-                    query.push_str(" AND (GeoLat IS NULL OR GeoLong IS NULL)");
-                }
-            }
-            None => {}
-        }
-        match has_extended_info {
-            Some(has_extended_info) => {
-                if has_extended_info {
-                    query.push_str(" AND ExtendedInfo=1");
-                } else {
-                    query.push_str(" AND ExtendedInfo=0");
-                }
-            }
-            None => {}
-        }
-        match is_https {
-            Some(is_https) => {
-                if is_https {
-                    query.push_str(" AND UrlCache LIKE 'https://%'");
-                } else {
-                    query.push_str(" AND UrlCache LIKE 'http://%'");
-                }
-            }
-            None => {}
-        }
-        if name.is_some() {
-            if name_exact {
-                query.push_str(" AND Name=:name");
-            } else {
-                query.push_str(" AND Name LIKE CONCAT('%',:name,'%')");
-            }
-        }
-        if country.is_some() {
-            if country_exact {
-                query.push_str(" AND Country=:country");
-            } else {
-                query.push_str(" AND Country LIKE CONCAT('%',:country,'%')");
-            }
-        }
-        if countrycode.is_some() {
-            query.push_str(" AND UPPER(CountryCode)=UPPER(:countrycode)");
-        }
-        if state.is_some() {
-            if state_exact {
-                query.push_str(" AND Subcountry=:state");
-            } else {
-                query.push_str(" AND Subcountry LIKE CONCAT('%',:state,'%')");
-            }
-        }
-        if language.is_some() {
-            if language_exact {
-                query.push_str(" AND ( Language=:language OR Language LIKE CONCAT('%,',:language,',%') OR Language LIKE CONCAT('%,',:language) OR Language LIKE CONCAT(:language,',%'))");
-            } else {
-                query.push_str(" AND Language LIKE CONCAT('%',:language,'%')");
-            }
-        }
-        if tag.is_some() {
-            if tag_exact {
-                query.push_str(" AND ( Tags=:tag OR Tags LIKE CONCAT('%,',:tag,',%') OR Tags LIKE CONCAT('%,',:tag) OR Tags LIKE CONCAT(:tag,',%'))");
-            } else {
-                query.push_str(" AND Tags LIKE CONCAT('%',:tag,'%')");
-            }
-        }
-        if codec.is_some() {
-            query.push_str(" AND LOWER(Codec)=LOWER(:codec)");
-        }
-        if geo_distance.is_some() && geo_lat.is_some() && geo_long.is_some() {
-            query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL AND GeoLong>=-180 AND GeoLong<=180 AND GeoLat>=-90 AND GeoLat<=90");
-        }
-        let mut params: Vec<(String, Value)> = vec![
-            (String::from("name"), Value::from(name.unwrap_or_default())),
-            (
-                String::from("country"),
-                Value::from(country.unwrap_or_default()),
-            ),
-            (
-                String::from("countrycode"),
-                Value::from(countrycode.unwrap_or_default()),
-            ),
-            (
-                String::from("state"),
-                Value::from(state.unwrap_or_default()),
-            ),
-            (
-                String::from("language"),
-                Value::from(language.unwrap_or_default()),
-            ),
-            (String::from("tag"), Value::from(tag.unwrap_or_default())),
-            (
-                String::from("codec"),
-                Value::from(codec.unwrap_or_default()),
-            ),
-            (String::from("bitrate_min"), Value::from(bitrate_min)),
-            (String::from("bitrate_max"), Value::from(bitrate_max)),
-        ];
-        let mut i = 0;
-        for tag in tag_list {
-            if tag_exact {
-                query.push_str(&format!(" AND ( Tags=:tag{i} OR Tags LIKE CONCAT('%,',:tag{i},',%') OR Tags LIKE CONCAT('%,',:tag{i}) OR Tags LIKE CONCAT(:tag{i},',%'))",i=i));
-            } else {
-                query.push_str(&format!(" AND Tags LIKE CONCAT('%',:tag{i},'%')", i = i));
-            }
-            params.push((format!("tag{i}", i = i), Value::from(tag)));
-            i += 1;
-        }
-        query.push_str(&format!(
-            " {hidebroken}",
-            hidebroken = hidebroken_string,
-        ));
-        if let Some(geo_distance) = geo_distance {
-            query.push_str(&format!(" HAVING GeoDistance<={}", geo_distance));
-        }
-        query.push_str(&format!(
-            " ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-            order = order,
-            reverse = reverse_string,
-            offset = offset,
-            limit = limit
-        ));
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, params)?;
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_changes(
-        &self,
-        stationuuid: Option<String>,
-        changeuuid: Option<String>,
-        limit: u64,
-    ) -> Result<Vec<StationHistoryItem>, Box<dyn Error>> {
-        let changeuuid_str = if changeuuid.is_some() {
-            " AND StationChangeID >= IFNULL((SELECT StationChangeID FROM StationHistory WHERE ChangeUuid=:changeuuid),0)
-              AND StationChangeID <= (SELECT MAX(StationChangeID) FROM StationHistory WHERE Creation <= UTC_TIMESTAMP() - INTERVAL 60 SECOND)
-              AND ChangeUuid<>:changeuuid"
-        } else {
-            ""
-        };
-
-        let stationuuid_str = if stationuuid.is_some() {
-            " AND StationUuid=:stationuuid"
-        } else {
-            ""
-        };
-        let query: String = format!("SELECT StationChangeID,ChangeUuid,
-                StationUuid,Name,
-                Url,Homepage,
-                Favicon,Tags,
-                Subcountry,
-                CountryCode,
-                CountrySubdivisionCode,
-                Language,Votes,
-                LanguageCodes,
-                GeoLat,GeoLong,
-                Creation,
-                Date_Format(Creation,'%Y-%m-%d %H:%i:%s') AS CreationFormated
-                from StationHistory WHERE 1=:mynumber {changeuuid_str} {stationuuid} ORDER BY StationChangeID ASC LIMIT {limit}", changeuuid_str = changeuuid_str, stationuuid = stationuuid_str, limit = limit);
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(
-            query,
-            params! {
-                "mynumber" => 1,
-                "stationuuid" => stationuuid.unwrap_or(String::from("")),
-                "changeuuid" => changeuuid.unwrap_or(String::from(""))
-            },
-        )?;
-        self.get_list_from_query_result(results)
-    }
-
-    fn get_pull_server_lastid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
-        let query: String = format!("SELECT lastid FROM PullServers WHERE name=:name");
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(
-            query,
-            params! {
-                "name" => server
-            },
-        );
-        match results {
-            Ok(results) => {
-                for result in results {
-                    if let Ok(mut result) = result {
-                        let lastid = result.take_opt("lastid");
-                        if let Some(lastid) = lastid {
-                            if let Ok(lastid) = lastid {
-                                return Ok(Some(lastid));
-                            }
-                        }
-                    }
-                }
-                Ok(None)
-            }
-            _ => Ok(None),
-        }
-    }
-
-    fn get_pull_server_lastcheckid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
-        let query: String = format!("SELECT lastcheckid FROM PullServers WHERE name=:name");
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(
-            query,
-            params! {
-                "name" => server
-            },
-        );
-        match results {
-            Ok(results) => {
-                for result in results {
-                    if let Ok(mut result) = result {
-                        let lastcheckid = result.take_opt("lastcheckid");
-                        if let Some(lastcheckid) = lastcheckid {
-                            if let Ok(lastcheckid) = lastcheckid {
-                                return Ok(Some(lastcheckid));
-                            }
-                        }
-                    }
-                }
-                Ok(None)
-            }
-            _ => Ok(None),
-        }
-    }
-
-    fn get_pull_server_lastclickid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
-        let query: String = format!("SELECT lastclickuuid FROM PullServers WHERE name=:name");
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(
-            query,
-            params! {
-                "name" => server
-            },
-        );
-        match results {
-            Ok(results) => {
-                for result in results {
-                    if let Ok(mut result) = result {
-                        let lastclickuuid = result.take_opt("lastclickuuid");
-                        if let Some(lastclickuuid) = lastclickuuid {
-                            if let Ok(lastclickuuid) = lastclickuuid {
-                                return Ok(Some(lastclickuuid));
-                            }
-                        }
-                    }
-                }
-                Ok(None)
-            }
-            _ => Ok(None),
-        }
-    }
-
     fn insert_station_by_change(
         &self,
         list_station_changes: &[StationChangeItemNew],
@@ -1687,7 +989,7 @@ impl DbConnection for MysqlConnection {
             list_station_changes,
         )?;
         MysqlConnection::backup_stations_by_uuid(&mut transaction, &list_ids, source)?;
-        
+
         transaction.commit()?;
         Ok(list_ids)
     }
@@ -1925,8 +1227,13 @@ impl DbConnection for MysqlConnection {
                             SslError=:ssl_error WHERE StationUuid=:stationuuid", lastlocalchecktime = if local {"LastLocalCheckTime=UTC_TIMESTAMP(),"} else {""});
                             transaction.exec_drop(query_update_ok, params)?;
                         } else {
-                            let query_update_check_ok = format!("UPDATE Station st SET {lastlocalchecktime}LastCheckTime=UTC_TIMESTAMP(),LastCheckOk=:vote WHERE StationUuid=:stationuuid",
-                                lastlocalchecktime = if local {"LastLocalCheckTime=UTC_TIMESTAMP(),"} else {""},
+                            let query_update_check_ok = format!(
+                                "UPDATE Station st SET {lastlocalchecktime}LastCheckTime=UTC_TIMESTAMP(),LastCheckOk=:vote WHERE StationUuid=:stationuuid",
+                                lastlocalchecktime = if local {
+                                    "LastLocalCheckTime=UTC_TIMESTAMP(),"
+                                } else {
+                                    ""
+                                },
                             );
                             transaction.exec_drop(query_update_check_ok, params)?;
                         }
@@ -1937,13 +1244,23 @@ impl DbConnection for MysqlConnection {
                 } else {
                     if item.check_ok {
                         params.push((String::from("urlcache"), item.url.clone().into()));
-                        let query_update_ok = format!("UPDATE Station SET ExtendedInfo=FALSE,{lastlocalchecktime}LastCheckOkTime=UTC_TIMESTAMP(),LastCheckTime=UTC_TIMESTAMP(),Codec=:codec,Bitrate=:bitrate,Hls=:hls,UrlCache=:urlcache,LastCheckOk=:vote,SslError=:ssl_error WHERE StationUuid=:stationuuid",
-                            lastlocalchecktime = if local {"LastLocalCheckTime=UTC_TIMESTAMP(),"} else {""},
+                        let query_update_ok = format!(
+                            "UPDATE Station SET ExtendedInfo=FALSE,{lastlocalchecktime}LastCheckOkTime=UTC_TIMESTAMP(),LastCheckTime=UTC_TIMESTAMP(),Codec=:codec,Bitrate=:bitrate,Hls=:hls,UrlCache=:urlcache,LastCheckOk=:vote,SslError=:ssl_error WHERE StationUuid=:stationuuid",
+                            lastlocalchecktime = if local {
+                                "LastLocalCheckTime=UTC_TIMESTAMP(),"
+                            } else {
+                                ""
+                            },
                         );
                         transaction.exec_drop(query_update_ok, params)?;
                     } else {
-                        let query_update_check_ok = format!("UPDATE Station st SET {lastlocalchecktime}LastCheckTime=UTC_TIMESTAMP(),LastCheckOk=:vote WHERE StationUuid=:stationuuid",
-                            lastlocalchecktime = if local {"LastLocalCheckTime=UTC_TIMESTAMP(),"} else {""},
+                        let query_update_check_ok = format!(
+                            "UPDATE Station st SET {lastlocalchecktime}LastCheckTime=UTC_TIMESTAMP(),LastCheckOk=:vote WHERE StationUuid=:stationuuid",
+                            lastlocalchecktime = if local {
+                                "LastLocalCheckTime=UTC_TIMESTAMP(),"
+                            } else {
+                                ""
+                            },
                         );
                         transaction.exec_drop(query_update_check_ok, params)?;
                     }
@@ -2025,13 +1342,1056 @@ impl DbConnection for MysqlConnection {
         trace!("Ignored clicks(no stations) for insert: {}", ignored_clicks);
 
         if insert_click_query.len() > 0 {
-            let query = format!("INSERT INTO StationClick(ClickUuid, StationUuid, ClickTimestamp, InsertTime) VALUES{}", insert_click_query.join(","));
+            let query = format!(
+                "INSERT INTO StationClick(ClickUuid, StationUuid, ClickTimestamp, InsertTime) VALUES{}",
+                insert_click_query.join(",")
+            );
             transaction.exec_drop(query, insert_click_params)?;
         }
 
         transaction.commit()?;
 
         Ok(())
+    }
+    fn sync_votes(&self, list: Vec<Station>) -> Result<(), Box<dyn Error>> {
+        trace!("sync_votes() 1");
+        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
+        // get current list of votes in database
+        let mut stations_current: HashMap<String, i32> = HashMap::new();
+        {
+            let result = transaction.exec_iter("SELECT StationUuid,Votes FROM Station", ())?;
+            for row in result {
+                let (stationuuid, votes): (String, i32) = mysql::from_row_opt(row?)?;
+                stations_current.insert(stationuuid, votes);
+            }
+        }
+        trace!("sync_votes() 2");
+        // compare and search for changes
+        let mut rows_to_update: Vec<(String, i32)> = vec![];
+        for station in list {
+            let entry = stations_current.remove_entry(&station.stationuuid);
+            if let Some(entry) = entry {
+                let (stationuuid, votes) = entry;
+                if votes != station.votes {
+                    rows_to_update.push((stationuuid, station.votes));
+                }
+            }
+        }
+        trace!("sync_votes() 3");
+        // update changed votes
+        {
+            transaction.exec_batch(
+                "UPDATE Station SET Votes=GREATEST(Votes,:votes) WHERE StationUuid=:stationuuid;",
+                rows_to_update
+                    .iter()
+                    .map(|(stationuuid, votes)| params!(votes, stationuuid)),
+            )?;
+        }
+        trace!("sync_votes() 4");
+        transaction.commit()?;
+        trace!("sync_votes() 5");
+        Ok(())
+    }
+
+    fn insert_station_check_steps(
+        &mut self,
+        station_check_steps: &[StationCheckStepItemNew],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut conn = self.pool.get_conn()?;
+        conn.exec_batch(
+            r"INSERT INTO StationCheckStep (StationUuid,CheckUuid,Url,UrlType,Error,StepUuid,ParentStepUuid,InsertTime)
+              VALUES (:stationuuid, :checkuuid, :url, :urltype, :error, :stepuuid, :parentstepuuid, UTC_TIMESTAMP())",
+            station_check_steps.iter().map(|p| params! {
+                "stationuuid" => &p.stationuuid,
+                "checkuuid" => &p.checkuuid,
+                "stepuuid" => &p.stepuuid,
+                "parentstepuuid" => &p.parent_stepuuid,
+                "url" => &p.url,
+                "urltype" => &p.urltype,
+                "error" => &p.error,
+            })
+        )?;
+        Ok(())
+    }
+}
+
+impl DbConnection for MysqlConnection {
+    // Simple ping method for health checks - executes SELECT 1 query
+    fn ping(&self) -> Result<(), Box<dyn Error>> {
+        let mut conn = self.pool.get_conn()?;
+        conn.query_drop("SELECT 1")?;
+        Ok(())
+    }
+
+    fn select_station_check_steps_by_stations(
+        &self,
+        stationuuids: &[String],
+    ) -> Result<Vec<StationCheckStepItem>, Box<dyn std::error::Error>> {
+        let mut conn = self.pool.get_conn()?;
+        if stationuuids.len() > 0 {
+            let mut select_params: Vec<Value> = vec![];
+            let mut select_query = vec![];
+            for stationuuid in stationuuids {
+                select_params.push(stationuuid.into());
+                select_query.push("?");
+            }
+
+            let query = format!(
+                "SELECT Id,StationUuid,CheckUuid,Url,UrlType,Error,StepUuid,ParentStepUuid,InsertTime FROM StationCheckStep WHERE StationUuid IN ({})",
+                select_query.join(",")
+            );
+            let list = conn.exec_map(
+                query,
+                select_params,
+                |(
+                    id,
+                    stationuuid,
+                    checkuuid,
+                    url,
+                    urltype,
+                    error,
+                    stepuuid,
+                    parent_stepuuid,
+                    inserttime,
+                )| {
+                    let inserttime = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(
+                        inserttime,
+                        chrono::Utc,
+                    );
+                    StationCheckStepItem {
+                        id,
+                        stepuuid,
+                        parent_stepuuid,
+                        checkuuid,
+                        stationuuid,
+                        url,
+                        urltype,
+                        error,
+                        inserttime,
+                    }
+                },
+            )?;
+            Ok(list)
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>, mysql::Error> {
+        let mut conn = self.pool.get_conn()?;
+        let query = format!(
+            "SELECT StationUuid,Name,Url,Homepage,Favicon,Tags,CountryCode,CountrySubdivisionCode,LanguageCodes,GeoLat,GeoLong FROM Station ORDER BY StationID ASC"
+        );
+        let list = conn.query_map(
+            query,
+            |(
+                stationuuid,
+                name,
+                url,
+                homepage,
+                favicon,
+                tags,
+                countrycode,
+                iso_3166_2,
+                languagecodes,
+                geo_lat,
+                geo_long,
+            )| {
+                DbStationItemEditor {
+                    stationuuid,
+                    url,
+                    name,
+                    homepage,
+                    favicon,
+                    tags,
+                    countrycode,
+                    iso_3166_2,
+                    languagecodes,
+                    geo_lat,
+                    geo_long,
+                }
+            },
+        )?;
+        Ok(list)
+    }
+
+    fn get_stations_uuid_order_by_changes(
+        &mut self,
+        min_change_count: u32,
+    ) -> Result<Vec<String>, Box<dyn Error>> {
+        let query = format!(
+            r#"SELECT StationUuid, COUNT(*) AS change_count FROM StationHistory GROUP BY StationUuid HAVING change_count > {} ORDER BY change_count DESC"#,
+            min_change_count
+        );
+        let mut conn = self.pool.get_conn()?;
+        let list = conn.query_map(query, |(stationuuid, _count): (String, u32)| stationuuid)?;
+        Ok(list)
+    }
+
+    fn get_duplicated_stations(
+        &self,
+        column_key: &str,
+        max_duplicates: usize,
+    ) -> Result<Vec<String>, mysql::Error> {
+        trace!(
+            "get_duplicated_stations({},{}) started..",
+            column_key, max_duplicates
+        );
+        let mut list = vec![];
+        if max_duplicates > 0 {
+            let mut conn = self.pool.get_conn()?;
+            let urls: Vec<String> = conn.exec_map(format!("SELECT {column_key},COUNT({column_key}) as cc FROM Station WHERE {column_key} IS NOT NULL GROUP BY {column_key} HAVING cc>:max_duplicates", column_key = column_key),
+                params!(max_duplicates),
+                |(url, _count):(String, u32)| url
+            )?;
+            for url in urls.iter() {
+                let uuids: Vec<String> = conn.exec_map(
+                    format!("SELECT StationUuid FROM Station WHERE {column_key}=:url ORDER BY clickcount DESC, Votes DESC, StationUuid LIMIT :max_duplicates,1000", column_key = column_key),
+                    params!(max_duplicates,url),
+                    |uuid| {
+                        uuid
+                    })?;
+                list.extend(uuids);
+            }
+        }
+        Ok(list)
+    }
+
+    fn get_station_count_broken(&self) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number(
+            "SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=0 OR LastCheckOK IS NULL",
+        )
+    }
+
+    fn get_station_count_working(&self) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=1")
+    }
+
+    fn get_tag_count(&self) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number(r#"SELECT COUNT(*) AS StationCount FROM TagCache"#)
+    }
+
+    fn get_country_count(&self) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number(
+            r#"SELECT COUNT(DISTINCT(Country)) AS StationCount FROM Station"#,
+        )
+    }
+
+    fn get_language_count(&self) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number(r#"SELECT COUNT(*) AS StationCount FROM LanguageCache"#)
+    }
+
+    fn get_click_count_last_hour(&self) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number(r#"SELECT COUNT(*) FROM StationClick WHERE TIMESTAMPDIFF(MINUTE,ClickTimestamp,UTC_TIMESTAMP())<=60;"#)
+    }
+
+    fn get_click_count_last_day(&self) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number(r#"SELECT COUNT(*) FROM StationClick WHERE TIMESTAMPDIFF(HOUR,ClickTimestamp,UTC_TIMESTAMP())<=24;"#)
+    }
+
+    /**
+     * Get number of stations that do not have any checks in the last x hours
+     */
+    fn get_station_count_todo(&self, hours: u32) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL :hours HOUR", params!(hours))
+    }
+
+    fn get_unchecked_stations(
+        &mut self,
+        itemcount: u32,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let query = format!(
+            "SELECT {columns} FROM Station WHERE LastLocalCheckTime IS NULL ORDER BY RAND() LIMIT {limit}",
+            columns = MysqlConnection::COLUMNS,
+            limit = itemcount
+        );
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(query, ())?;
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_stations_to_check(
+        &mut self,
+        hours: u64,
+        itemcount: u32,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let query = format!(
+            "SELECT {columns} FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL {interval} HOUR ORDER BY RAND() LIMIT {limit}",
+            columns = MysqlConnection::COLUMNS,
+            interval = hours,
+            limit = itemcount
+        );
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(query, ())?;
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_servers_to_check(
+        &mut self,
+        hours: u32,
+        chunksize: u32,
+    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+        let query = format!(
+            "SELECT Id, Uuid, Url, StatusUrl, Error, Admin, Location, Software FROM StreamingServers WHERE UpdatedAt IS NULL OR UpdatedAt < UTC_TIMESTAMP() - INTERVAL :hours HOUR LIMIT :chunksize"
+        );
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_map(
+            query,
+            params!(hours, chunksize),
+            |(id, uuid, url, statusurl, error, admin, location, software)| {
+                DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
+            },
+        )?;
+        Ok(results)
+    }
+
+    fn get_streaming_servers_by_url(
+        &mut self,
+        items: Vec<String>,
+    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+        if items.len() > 0 {
+            let mut conn = self.pool.get_conn()?;
+            let search_query: Vec<&str> = (0..items.len()).map(|_item| "?").collect();
+            let query = format!(
+                "SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Url IN ({})",
+                search_query.join(",")
+            );
+            let list = conn.exec_map(
+                query,
+                items,
+                |(id, uuid, url, statusurl, error, admin, location, software)| {
+                    DbStreamingServer::new(
+                        id, uuid, url, statusurl, error, admin, location, software,
+                    )
+                },
+            )?;
+            Ok(list)
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    fn get_streaming_servers(
+        &self,
+        order: &str,
+        reverse: bool,
+        offset: u64,
+        limit: u64,
+        hidebroken: bool,
+    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+        let mut conn = self.pool.get_conn()?;
+        let order = filter_order_streaming_server(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_where = if hidebroken {
+            "WHERE Error IS NULL"
+        } else {
+            ""
+        };
+        let query = format!(
+            "SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+            order = order,
+            reverse = reverse_string,
+            offset = offset,
+            limit = limit,
+            hidebroken = hidebroken_where
+        );
+        let list = conn.query_map(
+            query,
+            |(id, uuid, url, statusurl, error, admin, location, software)| {
+                DbStreamingServer::new(id, uuid, url, statusurl, error, admin, location, software)
+            },
+        )?;
+        Ok(list)
+    }
+
+    fn get_streaming_servers_by_uuids(
+        &self,
+        uuids: Vec<String>,
+        order: &str,
+        reverse: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+        if uuids.len() > 0 {
+            let mut conn = self.pool.get_conn()?;
+            let order = filter_order_streaming_server(order);
+            let reverse_string = if reverse { "DESC" } else { "ASC" };
+            let search_query: Vec<&str> = (0..uuids.len()).map(|_item| "?").collect();
+            let query = format!(
+                "SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Uuid IN ({search}) ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                order = order,
+                reverse = reverse_string,
+                offset = offset,
+                limit = limit,
+                search = search_query.join(",")
+            );
+            let list = conn.exec_map(
+                query,
+                uuids,
+                |(id, uuid, url, statusurl, error, admin, location, software)| {
+                    DbStreamingServer::new(
+                        id, uuid, url, statusurl, error, admin, location, software,
+                    )
+                },
+            )?;
+            Ok(list)
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    fn get_streaming_servers_by_station_uuids(
+        &self,
+        uuids: Vec<String>,
+        order: &str,
+        reverse: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStreamingServer>, Box<dyn Error>> {
+        if uuids.len() > 0 {
+            let mut conn = self.pool.get_conn()?;
+            let urls: Vec<_> = self
+                .get_stations_by_uuid(uuids)?
+                .drain(..)
+                .filter_map(|station| Url::parse(&station.url_resolved).ok())
+                .map(|mut url| {
+                    url.set_path("/");
+                    url.set_query(None);
+                    url.set_fragment(None);
+                    url.to_string()
+                })
+                .collect();
+
+            let order = filter_order_streaming_server(order);
+            let reverse_string = if reverse { "DESC" } else { "ASC" };
+            if urls.len() > 0 {
+                let search_query: Vec<&str> = (0..urls.len()).map(|_item| "?").collect();
+                let query = format!(
+                    "SELECT Id,Uuid,Url,StatusUrl,Error,Admin,Location,Software FROM StreamingServers WHERE Url IN ({search}) ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                    order = order,
+                    reverse = reverse_string,
+                    offset = offset,
+                    limit = limit,
+                    search = search_query.join(",")
+                );
+                let list = conn.exec_map(
+                    query,
+                    urls,
+                    |(id, uuid, url, statusurl, error, admin, location, software)| {
+                        DbStreamingServer::new(
+                            id, uuid, url, statusurl, error, admin, location, software,
+                        )
+                    },
+                )?;
+                Ok(list)
+            } else {
+                Ok(vec![])
+            }
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    fn get_station_by_uuid(&self, id_str: &str) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let query = format!(
+            "SELECT {columns} from Station WHERE StationUuid=? ORDER BY Name",
+            columns = MysqlConnection::COLUMNS
+        );
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(query, (id_str,))?;
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_stations_by_uuid(
+        &self,
+        uuids: Vec<String>,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let search_params: Vec<Value> = uuids.iter().map(|item| item.clone().into()).collect();
+        let search_query: Vec<&str> = (0..search_params.len()).map(|_item| "?").collect();
+
+        if search_query.len() > 0 {
+            let query_select_stations_by_uuid = format!(
+                "SELECT {columns} FROM Station WHERE StationUuid IN ({items})",
+                items = search_query.join(","),
+                columns = MysqlConnection::COLUMNS
+            );
+            let mut conn = self.pool.get_conn()?;
+            let result = conn.exec_iter(query_select_stations_by_uuid, search_params)?;
+            self.get_list_from_query_result(result)
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    fn get_deletable_never_working(&self, seconds: u64) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOkTime IS NULL AND Creation < UTC_TIMESTAMP() - INTERVAL :seconds SECOND", params!(seconds))
+    }
+
+    fn get_deletable_were_working(&self, seconds: u64) -> Result<u64, Box<dyn Error>> {
+        self.get_single_column_number_params("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=0 AND LastCheckOkTime IS NOT NULL AND LastCheckOkTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND", params!(seconds))
+    }
+
+    fn get_stations_broken(
+        &self,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        self.get_stations_query(format!(
+            "SELECT {columns} from Station WHERE LastCheckOK=FALSE ORDER BY rand() LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            offset = offset,
+            limit = limit
+        ))
+    }
+
+    fn get_stations_topvote(
+        &self,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let query: String;
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        query = format!(
+            "SELECT {columns} from Station {where} ORDER BY Votes DESC LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            where = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        self.get_stations_query(query)
+    }
+
+    fn get_stations_topclick(
+        &self,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let query: String;
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        query = format!(
+            "SELECT {columns} from Station {where} ORDER BY clickcount DESC LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            where = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        self.get_stations_query(query)
+    }
+
+    fn get_stations_lastclick(
+        &self,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let query: String;
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        query = format!(
+            "SELECT {columns} from Station {where} ORDER BY ClickTimestamp DESC LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            where = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        self.get_stations_query(query)
+    }
+
+    fn get_stations_lastchange(
+        &self,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let query: String;
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        query = format!(
+            "SELECT {columns} from Station {where} ORDER BY Creation DESC LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            where = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        self.get_stations_query(query)
+    }
+
+    fn get_stations_by_column(
+        &self,
+        column_name: &str,
+        search: String,
+        exact: bool,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " AND LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        let query: String = if exact {
+            format!(
+                "SELECT {columns} from Station WHERE LOWER({column_name})=? {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                columns = MysqlConnection::COLUMNS,
+                order = order,
+                reverse = reverse_string,
+                hidebroken = hidebroken_string,
+                offset = offset,
+                limit = limit,
+                column_name = column_name
+            )
+        } else {
+            format!(
+                "SELECT {columns} from Station WHERE LOWER({column_name}) LIKE CONCAT('%',?,'%') {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                columns = MysqlConnection::COLUMNS,
+                order = order,
+                reverse = reverse_string,
+                hidebroken = hidebroken_string,
+                offset = offset,
+                limit = limit,
+                column_name = column_name
+            )
+        };
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(query, (search.to_lowercase(),))?;
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_stations_by_column_multiple(
+        &self,
+        column_name: &str,
+        search: Option<String>,
+        exact: bool,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " AND LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        let query: String = if exact {
+            format!(
+                r"SELECT {columns} from Station WHERE ({column_name}=?
+             OR {column_name} LIKE CONCAT('%,',?,',%')
+             OR {column_name} LIKE CONCAT(?,',%')
+             OR {column_name} LIKE CONCAT('%,',?))
+             {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                columns = MysqlConnection::COLUMNS,
+                order = order,
+                reverse = reverse_string,
+                hidebroken = hidebroken_string,
+                offset = offset,
+                limit = limit,
+                column_name = column_name
+            )
+        } else {
+            format!(
+                "SELECT {columns} from Station WHERE {column_name} LIKE CONCAT('%',?,'%') {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                columns = MysqlConnection::COLUMNS,
+                order = order,
+                reverse = reverse_string,
+                hidebroken = hidebroken_string,
+                offset = offset,
+                limit = limit,
+                column_name = column_name
+            )
+        };
+        let mut conn = self.pool.get_conn()?;
+        let results = if exact {
+            conn.exec_iter(query, (&search, &search, &search, &search))?
+        } else {
+            conn.exec_iter(query, (search,))?
+        };
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_stations_by_server_uuids(
+        &self,
+        uuids: Vec<String>,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " AND LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        let uuids_query: Vec<&str> = (0..uuids.len()).map(|_item| "?").collect();
+        let uuids_str = uuids_query.join(",");
+        let query = format!(
+            "SELECT {columns} from Station WHERE ServerUuid IN ({search}) {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            order = order,
+            reverse = reverse_string,
+            hidebroken = hidebroken_string,
+            offset = offset,
+            limit = limit,
+            search = uuids_str
+        );
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(query, uuids)?;
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_stations_by_all(
+        &self,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+
+        let query: String = format!(
+            "SELECT {columns} from Station {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            order = order,
+            reverse = reverse_string,
+            hidebroken = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(query, ())?;
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_stations_advanced(
+        &self,
+        name: Option<String>,
+        name_exact: bool,
+        country: Option<String>,
+        country_exact: bool,
+        countrycode: Option<String>,
+        state: Option<String>,
+        state_exact: bool,
+        language: Option<String>,
+        language_exact: bool,
+        tag: Option<String>,
+        tag_exact: bool,
+        tag_list: Vec<String>,
+        codec: Option<String>,
+        bitrate_min: u64,
+        bitrate_max: u64,
+        has_geo_info: Option<bool>,
+        has_extended_info: Option<bool>,
+        is_https: Option<bool>,
+        geo_lat: Option<f64>,
+        geo_long: Option<f64>,
+        geo_distance: Option<f64>,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+    ) -> Result<Vec<DbStationItem>, Box<dyn Error>> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " AND LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        let mut columns = format!("{}", MysqlConnection::COLUMNS);
+        if let Some(geo_lat) = geo_lat {
+            if geo_lat >= -90.0 && geo_lat <= 90.0 {
+                if let Some(geo_long) = geo_long {
+                    if geo_long >= -180.0 && geo_long <= 180.0 {
+                        columns.push_str(&format!(",ST_Distance_Sphere(POINT(GeoLong,GeoLat),POINT({lng},{lat})) AS GeoDistance", lng = geo_long, lat = geo_lat));
+                    }
+                }
+            }
+        }
+        let mut query = format!("SELECT {columns} from Station WHERE", columns = columns);
+        query.push_str(" Bitrate >= :bitrate_min AND Bitrate <= :bitrate_max");
+        match has_geo_info {
+            Some(has_geo_info) => {
+                if has_geo_info {
+                    query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL");
+                } else {
+                    query.push_str(" AND (GeoLat IS NULL OR GeoLong IS NULL)");
+                }
+            }
+            None => {}
+        }
+        match has_extended_info {
+            Some(has_extended_info) => {
+                if has_extended_info {
+                    query.push_str(" AND ExtendedInfo=1");
+                } else {
+                    query.push_str(" AND ExtendedInfo=0");
+                }
+            }
+            None => {}
+        }
+        match is_https {
+            Some(is_https) => {
+                if is_https {
+                    query.push_str(" AND UrlCache LIKE 'https://%'");
+                } else {
+                    query.push_str(" AND UrlCache LIKE 'http://%'");
+                }
+            }
+            None => {}
+        }
+        if name.is_some() {
+            if name_exact {
+                query.push_str(" AND Name=:name");
+            } else {
+                query.push_str(" AND Name LIKE CONCAT('%',:name,'%')");
+            }
+        }
+        if country.is_some() {
+            if country_exact {
+                query.push_str(" AND Country=:country");
+            } else {
+                query.push_str(" AND Country LIKE CONCAT('%',:country,'%')");
+            }
+        }
+        if countrycode.is_some() {
+            query.push_str(" AND UPPER(CountryCode)=UPPER(:countrycode)");
+        }
+        if state.is_some() {
+            if state_exact {
+                query.push_str(" AND Subcountry=:state");
+            } else {
+                query.push_str(" AND Subcountry LIKE CONCAT('%',:state,'%')");
+            }
+        }
+        if language.is_some() {
+            if language_exact {
+                query.push_str(" AND ( Language=:language OR Language LIKE CONCAT('%,',:language,',%') OR Language LIKE CONCAT('%,',:language) OR Language LIKE CONCAT(:language,',%'))");
+            } else {
+                query.push_str(" AND Language LIKE CONCAT('%',:language,'%')");
+            }
+        }
+        if tag.is_some() {
+            if tag_exact {
+                query.push_str(" AND ( Tags=:tag OR Tags LIKE CONCAT('%,',:tag,',%') OR Tags LIKE CONCAT('%,',:tag) OR Tags LIKE CONCAT(:tag,',%'))");
+            } else {
+                query.push_str(" AND Tags LIKE CONCAT('%',:tag,'%')");
+            }
+        }
+        if codec.is_some() {
+            query.push_str(" AND LOWER(Codec)=LOWER(:codec)");
+        }
+        if geo_distance.is_some() && geo_lat.is_some() && geo_long.is_some() {
+            query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL AND GeoLong>=-180 AND GeoLong<=180 AND GeoLat>=-90 AND GeoLat<=90");
+        }
+        let mut params: Vec<(String, Value)> = vec![
+            (String::from("name"), Value::from(name.unwrap_or_default())),
+            (
+                String::from("country"),
+                Value::from(country.unwrap_or_default()),
+            ),
+            (
+                String::from("countrycode"),
+                Value::from(countrycode.unwrap_or_default()),
+            ),
+            (
+                String::from("state"),
+                Value::from(state.unwrap_or_default()),
+            ),
+            (
+                String::from("language"),
+                Value::from(language.unwrap_or_default()),
+            ),
+            (String::from("tag"), Value::from(tag.unwrap_or_default())),
+            (
+                String::from("codec"),
+                Value::from(codec.unwrap_or_default()),
+            ),
+            (String::from("bitrate_min"), Value::from(bitrate_min)),
+            (String::from("bitrate_max"), Value::from(bitrate_max)),
+        ];
+        let mut i = 0;
+        for tag in tag_list {
+            if tag_exact {
+                query.push_str(&format!(" AND ( Tags=:tag{i} OR Tags LIKE CONCAT('%,',:tag{i},',%') OR Tags LIKE CONCAT('%,',:tag{i}) OR Tags LIKE CONCAT(:tag{i},',%'))",i=i));
+            } else {
+                query.push_str(&format!(" AND Tags LIKE CONCAT('%',:tag{i},'%')", i = i));
+            }
+            params.push((format!("tag{i}", i = i), Value::from(tag)));
+            i += 1;
+        }
+        query.push_str(&format!(" {hidebroken}", hidebroken = hidebroken_string,));
+        if let Some(geo_distance) = geo_distance {
+            query.push_str(&format!(" HAVING GeoDistance<={}", geo_distance));
+        }
+        query.push_str(&format!(
+            " ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+            order = order,
+            reverse = reverse_string,
+            offset = offset,
+            limit = limit
+        ));
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(query, params)?;
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_changes(
+        &self,
+        stationuuid: Option<String>,
+        changeuuid: Option<String>,
+        limit: u64,
+    ) -> Result<Vec<StationHistoryItem>, Box<dyn Error>> {
+        let changeuuid_str = if changeuuid.is_some() {
+            " AND StationChangeID >= IFNULL((SELECT StationChangeID FROM StationHistory WHERE ChangeUuid=:changeuuid),0)
+              AND StationChangeID <= (SELECT MAX(StationChangeID) FROM StationHistory WHERE Creation <= UTC_TIMESTAMP() - INTERVAL 60 SECOND)
+              AND ChangeUuid<>:changeuuid"
+        } else {
+            ""
+        };
+
+        let stationuuid_str = if stationuuid.is_some() {
+            " AND StationUuid=:stationuuid"
+        } else {
+            ""
+        };
+        let query: String = format!("SELECT StationChangeID,ChangeUuid,
+                StationUuid,Name,
+                Url,Homepage,
+                Favicon,Tags,
+                Subcountry,
+                CountryCode,
+                CountrySubdivisionCode,
+                Language,Votes,
+                LanguageCodes,
+                GeoLat,GeoLong,
+                Creation,
+                Date_Format(Creation,'%Y-%m-%d %H:%i:%s') AS CreationFormated
+                from StationHistory WHERE 1=:mynumber {changeuuid_str} {stationuuid} ORDER BY StationChangeID ASC LIMIT {limit}", changeuuid_str = changeuuid_str, stationuuid = stationuuid_str, limit = limit);
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(
+            query,
+            params! {
+                "mynumber" => 1,
+                "stationuuid" => stationuuid.unwrap_or(String::from("")),
+                "changeuuid" => changeuuid.unwrap_or(String::from(""))
+            },
+        )?;
+        self.get_list_from_query_result(results)
+    }
+
+    fn get_pull_server_lastid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
+        let query: String = format!("SELECT lastid FROM PullServers WHERE name=:name");
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(
+            query,
+            params! {
+                "name" => server
+            },
+        );
+        match results {
+            Ok(results) => {
+                for result in results {
+                    if let Ok(mut result) = result {
+                        let lastid = result.take_opt("lastid");
+                        if let Some(lastid) = lastid {
+                            if let Ok(lastid) = lastid {
+                                return Ok(Some(lastid));
+                            }
+                        }
+                    }
+                }
+                Ok(None)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn get_pull_server_lastcheckid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
+        let query: String = format!("SELECT lastcheckid FROM PullServers WHERE name=:name");
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(
+            query,
+            params! {
+                "name" => server
+            },
+        );
+        match results {
+            Ok(results) => {
+                for result in results {
+                    if let Ok(mut result) = result {
+                        let lastcheckid = result.take_opt("lastcheckid");
+                        if let Some(lastcheckid) = lastcheckid {
+                            if let Ok(lastcheckid) = lastcheckid {
+                                return Ok(Some(lastcheckid));
+                            }
+                        }
+                    }
+                }
+                Ok(None)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn get_pull_server_lastclickid(&self, server: &str) -> Result<Option<String>, Box<dyn Error>> {
+        let query: String = format!("SELECT lastclickuuid FROM PullServers WHERE name=:name");
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.exec_iter(
+            query,
+            params! {
+                "name" => server
+            },
+        );
+        match results {
+            Ok(results) => {
+                for result in results {
+                    if let Ok(mut result) = result {
+                        let lastclickuuid = result.take_opt("lastclickuuid");
+                        if let Some(lastclickuuid) = lastclickuuid {
+                            if let Ok(lastclickuuid) = lastclickuuid {
+                                return Ok(Some(lastclickuuid));
+                            }
+                        }
+                    }
+                }
+                Ok(None)
+            }
+            _ => Ok(None),
+        }
     }
 
     fn get_checks(
@@ -2070,10 +2430,24 @@ impl DbConnection for MysqlConnection {
         let query = match stationuuid {
             Some(stationuuid) => {
                 query_params.push((String::from("stationuuid"), stationuuid.into()));
-                format!("SELECT {columns} FROM {table_name} WHERE StationUuid=:stationuuid {where_checkuuid} {where_seconds} ORDER BY CheckID LIMIT {limit}", columns = MysqlConnection::COLUMNS_CHECK, where_seconds = where_seconds, where_checkuuid = where_checkuuid_str, table_name = table_name, limit = limit)
+                format!(
+                    "SELECT {columns} FROM {table_name} WHERE StationUuid=:stationuuid {where_checkuuid} {where_seconds} ORDER BY CheckID LIMIT {limit}",
+                    columns = MysqlConnection::COLUMNS_CHECK,
+                    where_seconds = where_seconds,
+                    where_checkuuid = where_checkuuid_str,
+                    table_name = table_name,
+                    limit = limit
+                )
             }
             None => {
-                format!("SELECT {columns} FROM {table_name} WHERE 1=:one {where_checkuuid} {where_seconds} ORDER BY CheckID LIMIT {limit}", columns = MysqlConnection::COLUMNS_CHECK, where_seconds = where_seconds, where_checkuuid = where_checkuuid_str, table_name = table_name, limit = limit)
+                format!(
+                    "SELECT {columns} FROM {table_name} WHERE 1=:one {where_checkuuid} {where_seconds} ORDER BY CheckID LIMIT {limit}",
+                    columns = MysqlConnection::COLUMNS_CHECK,
+                    where_seconds = where_seconds,
+                    where_checkuuid = where_checkuuid_str,
+                    table_name = table_name,
+                    limit = limit
+                )
             }
         };
 
@@ -2113,10 +2487,22 @@ impl DbConnection for MysqlConnection {
         let query = match stationuuid {
             Some(stationuuid) => {
                 query_params.push((String::from("stationuuid"), stationuuid.into()));
-                format!("SELECT {columns} FROM StationClick WHERE StationUuid=:stationuuid {where_clickuuid} {where_seconds} ORDER BY ClickID LIMIT {limit}", columns = MysqlConnection::COLUMNS_CLICK, where_seconds = where_seconds, where_clickuuid = where_clickuuid_str, limit = limit)
+                format!(
+                    "SELECT {columns} FROM StationClick WHERE StationUuid=:stationuuid {where_clickuuid} {where_seconds} ORDER BY ClickID LIMIT {limit}",
+                    columns = MysqlConnection::COLUMNS_CLICK,
+                    where_seconds = where_seconds,
+                    where_clickuuid = where_clickuuid_str,
+                    limit = limit
+                )
             }
             None => {
-                format!("SELECT {columns} FROM StationClick WHERE 1=:one {where_clickuuid} {where_seconds} ORDER BY ClickID LIMIT {limit}", columns = MysqlConnection::COLUMNS_CLICK, where_seconds = where_seconds, where_clickuuid = where_clickuuid_str, limit = limit)
+                format!(
+                    "SELECT {columns} FROM StationClick WHERE 1=:one {where_clickuuid} {where_seconds} ORDER BY ClickID LIMIT {limit}",
+                    columns = MysqlConnection::COLUMNS_CLICK,
+                    where_seconds = where_seconds,
+                    where_clickuuid = where_clickuuid_str,
+                    limit = limit
+                )
             }
         };
 
@@ -2191,8 +2577,11 @@ impl DbConnection for MysqlConnection {
         let mut conn = self.pool.get_conn()?;
         let result = match search {
             Some(value) => {
-                query = format!("SELECT {column} AS name,COUNT(*) AS stationcount FROM Station WHERE UPPER({column}) LIKE UPPER(CONCAT('%',?,'%')) AND {column}<>'' {hidebroken} GROUP BY {column} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                    column = column, order = order, reverse = reverse_string,
+                query = format!(
+                    "SELECT {column} AS name,COUNT(*) AS stationcount FROM Station WHERE UPPER({column}) LIKE UPPER(CONCAT('%',?,'%')) AND {column}<>'' {hidebroken} GROUP BY {column} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                    column = column,
+                    order = order,
+                    reverse = reverse_string,
                     hidebroken = hidebroken_string,
                     offset = offset,
                     limit = limit,
@@ -2200,8 +2589,12 @@ impl DbConnection for MysqlConnection {
                 conn.exec_iter(query, (value,))
             }
             None => {
-                query = format!("SELECT {column} AS name,COUNT(*) AS stationcount FROM Station WHERE {column}<>'' {hidebroken} GROUP BY {column} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                    column = column, order = order, reverse = reverse_string, hidebroken = hidebroken_string,
+                query = format!(
+                    "SELECT {column} AS name,COUNT(*) AS stationcount FROM Station WHERE {column}<>'' {hidebroken} GROUP BY {column} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                    column = column,
+                    order = order,
+                    reverse = reverse_string,
+                    hidebroken = hidebroken_string,
                     offset = offset,
                     limit = limit,
                 );
@@ -2235,12 +2628,14 @@ impl DbConnection for MysqlConnection {
         } else {
             ""
         };
-        
+
         let mut conn = self.pool.get_conn()?;
         let result = match search {
             Some(value) => {
-                query = format!("SELECT CountryCode AS name,COUNT(*) AS stationcount FROM Station WHERE UPPER(CountryCode) LIKE UPPER(CONCAT('%',?,'%')) AND CountryCode<>'' {hidebroken} GROUP BY CountryCode ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                    order = order, reverse = reverse_string,
+                query = format!(
+                    "SELECT CountryCode AS name,COUNT(*) AS stationcount FROM Station WHERE UPPER(CountryCode) LIKE UPPER(CONCAT('%',?,'%')) AND CountryCode<>'' {hidebroken} GROUP BY CountryCode ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                    order = order,
+                    reverse = reverse_string,
                     hidebroken = hidebroken_string,
                     offset = offset,
                     limit = limit,
@@ -2248,8 +2643,11 @@ impl DbConnection for MysqlConnection {
                 conn.exec_iter(query, (value,))
             }
             None => {
-                query = format!("SELECT CountryCode AS name,COUNT(*) AS stationcount FROM Station WHERE CountryCode<>'' {hidebroken} GROUP BY CountryCode ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                    order = order, reverse = reverse_string, hidebroken = hidebroken_string,
+                query = format!(
+                    "SELECT CountryCode AS name,COUNT(*) AS stationcount FROM Station WHERE CountryCode<>'' {hidebroken} GROUP BY CountryCode ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                    order = order,
+                    reverse = reverse_string,
+                    hidebroken = hidebroken_string,
                     offset = offset,
                     limit = limit,
                 );
@@ -2367,212 +2765,6 @@ impl DbConnection for MysqlConnection {
             items.insert(lower, (value, value_working));
         }
         Ok(items)
-    }
-
-    fn vote_for_station(
-        &self,
-        ip: &str,
-        station: Option<DbStationItem>,
-    ) -> Result<String, Box<dyn Error>> {
-        match station {
-            Some(station) => {
-                let mut conn = self.pool.get_conn()?;
-                // delete ipcheck entries after 1 day minutes
-                let query_1_delete = format!(
-                    r#"DELETE FROM IPVoteCheck WHERE TIME_TO_SEC(TIMEDIFF(UTC_TIMESTAMP,VoteTimestamp))>24*60*60"#
-                );
-                conn.exec_drop(query_1_delete, ())?;
-
-                // was there a vote from the ip in the last 1 day?
-                let query_2_vote_check =
-                    "SELECT StationID FROM IPVoteCheck WHERE StationID=:id AND IP=:ip";
-                let result_2_vote_check =
-                    conn.exec_iter(query_2_vote_check, params!(ip, "id" => station.id))?;
-                for resultsingle in result_2_vote_check {
-                    if let Ok(_) = resultsingle {
-                        // do not allow vote
-                        return Err(Box::new(DbError::VoteError(
-                            "you are voting for the same station too often".to_string(),
-                        )));
-                    }
-                }
-
-                // add vote entry
-                let query_3_insert_votecheck = "INSERT INTO IPVoteCheck(IP,StationID,VoteTimestamp) VALUES(:ip,:id,UTC_TIMESTAMP())";
-                let result_3_insert_votecheck = conn
-                    .exec_iter(query_3_insert_votecheck, params!(ip,"id" => station.id))?
-                    .affected_rows();
-                if result_3_insert_votecheck == 0 {
-                    return Err(Box::new(DbError::VoteError(
-                        "could not insert vote check".to_string(),
-                    )));
-                }
-
-                // vote for station
-                let query_4_update_votes = "UPDATE Station SET Votes=Votes+1 WHERE StationID=:id";
-                let result_4_update_votes = conn
-                    .exec_iter(query_4_update_votes, params!("id" => station.id))?
-                    .affected_rows();
-                if result_4_update_votes == 1 {
-                    Ok("voted for station successfully".to_string())
-                } else {
-                    Err(Box::new(DbError::VoteError(
-                        "could not find station with matching id".to_string(),
-                    )))
-                }
-            }
-            _ => Err(Box::new(DbError::VoteError(
-                "could not find station with matching id".to_string(),
-            ))),
-        }
-    }
-
-    fn increase_clicks(
-        &self,
-        ip: &str,
-        station: &DbStationItem,
-        seconds: u64,
-    ) -> Result<bool, Box<dyn std::error::Error>> {
-        let mut conn = self.pool.get_conn()?;
-        let query = "SELECT StationUuid, IP FROM StationClick WHERE StationUuid=:stationuuid AND IP=:ip AND TIME_TO_SEC(TIMEDIFF(UTC_TIMESTAMP(),ClickTimestamp))<:seconds";
-        let result = conn.exec_iter(
-            query,
-            params! {"stationuuid" => &station.stationuuid, ip, seconds},
-        )?;
-
-        for _ in result {
-            return Ok(false);
-        }
-
-        let query2 = "INSERT INTO StationClick(IP,StationUuid,ClickUuid,ClickTimestamp,InsertTime) VALUES(:ip,:stationuuid,UUID(),UTC_TIMESTAMP(),UTC_TIMESTAMP())";
-        let result2 = conn
-            .exec_iter(
-                query2,
-                params! {"stationuuid" => &station.stationuuid, "ip" => ip},
-            )?
-            .affected_rows();
-
-        let query3 =
-            "UPDATE Station SET ClickTimestamp=UTC_TIMESTAMP() WHERE StationUuid=:stationuuid";
-        let result3 = conn
-            .exec_iter(query3, params! {"stationuuid" => &station.stationuuid})?
-            .affected_rows();
-
-        if result2 == 1 && result3 == 1 {
-            return Ok(true);
-        } else {
-            return Ok(false);
-        }
-    }
-
-    fn sync_votes(&self, list: Vec<Station>) -> Result<(), Box<dyn Error>> {
-        trace!("sync_votes() 1");
-        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
-        // get current list of votes in database
-        let mut stations_current: HashMap<String, i32> = HashMap::new();
-        {
-            let result = transaction.exec_iter("SELECT StationUuid,Votes FROM Station", ())?;
-            for row in result {
-                let (stationuuid, votes): (String, i32) = mysql::from_row_opt(row?)?;
-                stations_current.insert(stationuuid, votes);
-            }
-        }
-        trace!("sync_votes() 2");
-        // compare and search for changes
-        let mut rows_to_update: Vec<(String, i32)> = vec![];
-        for station in list {
-            let entry = stations_current.remove_entry(&station.stationuuid);
-            if let Some(entry) = entry {
-                let (stationuuid, votes) = entry;
-                if votes != station.votes {
-                    rows_to_update.push((stationuuid, station.votes));
-                }
-            }
-        }
-        trace!("sync_votes() 3");
-        // update changed votes
-        {
-            transaction.exec_batch(
-                "UPDATE Station SET Votes=GREATEST(Votes,:votes) WHERE StationUuid=:stationuuid;",
-                rows_to_update
-                    .iter()
-                    .map(|(stationuuid, votes)| params!(votes, stationuuid)),
-            )?;
-        }
-        trace!("sync_votes() 4");
-        transaction.commit()?;
-        trace!("sync_votes() 5");
-        Ok(())
-    }
-
-    fn insert_station_check_steps(
-        &mut self,
-        station_check_steps: &[StationCheckStepItemNew],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let mut conn = self.pool.get_conn()?;
-        conn.exec_batch(
-            r"INSERT INTO StationCheckStep (StationUuid,CheckUuid,Url,UrlType,Error,StepUuid,ParentStepUuid,InsertTime)
-              VALUES (:stationuuid, :checkuuid, :url, :urltype, :error, :stepuuid, :parentstepuuid, UTC_TIMESTAMP())",
-            station_check_steps.iter().map(|p| params! {
-                "stationuuid" => &p.stationuuid,
-                "checkuuid" => &p.checkuuid,
-                "stepuuid" => &p.stepuuid,
-                "parentstepuuid" => &p.parent_stepuuid,
-                "url" => &p.url,
-                "urltype" => &p.urltype,
-                "error" => &p.error,
-            })
-        )?;
-        Ok(())
-    }
-
-    fn select_station_check_steps_by_stations(
-        &self,
-        stationuuids: &[String],
-    ) -> Result<Vec<StationCheckStepItem>, Box<dyn std::error::Error>> {
-        let mut conn = self.pool.get_conn()?;
-        if stationuuids.len() > 0 {
-            let mut select_params: Vec<Value> = vec![];
-            let mut select_query = vec![];
-            for stationuuid in stationuuids {
-                select_params.push(stationuuid.into());
-                select_query.push("?");
-            }
-
-            let query = format!("SELECT Id,StationUuid,CheckUuid,Url,UrlType,Error,StepUuid,ParentStepUuid,InsertTime FROM StationCheckStep WHERE StationUuid IN ({})", select_query.join(","));
-            let list = conn.exec_map(
-                query,
-                select_params,
-                |(
-                    id,
-                    stationuuid,
-                    checkuuid,
-                    url,
-                    urltype,
-                    error,
-                    stepuuid,
-                    parent_stepuuid,
-                    inserttime,
-                )| {
-                    let inserttime =
-                        chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(inserttime, chrono::Utc);
-                    StationCheckStepItem {
-                        id,
-                        stepuuid,
-                        parent_stepuuid,
-                        checkuuid,
-                        stationuuid,
-                        url,
-                        urltype,
-                        error,
-                        inserttime,
-                    }
-                },
-            )?;
-            Ok(list)
-        } else {
-            Ok(vec![])
-        }
     }
 }
 

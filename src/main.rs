@@ -163,7 +163,7 @@ where
         if config.enable_check
             && (once_check || last_time_check.elapsed().as_secs() >= config.pause.as_secs())
         {
-            trace!(
+            debug!(
                 "Check started.. (concurrency: {}, chunksize: {})",
                 config.concurrency, config.check_stations
             );

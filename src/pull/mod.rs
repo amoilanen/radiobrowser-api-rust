@@ -345,7 +345,7 @@ fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_c
         connection_new.sync_votes(list_stations)?;
     }
 
-    debug!("Pull from '{}' OK (Added station changes: {}, Added station checks: {}, Added station clicks: {}, Added missing stations: {})", server, station_change_count, station_check_count, station_click_count, station_missing_count);
+    info!("Pull from '{}' OK (Added station changes: {}, Added station checks: {}, Added station clicks: {}, Added missing stations: {})", server, station_change_count, station_check_count, station_click_count, station_missing_count);
     Ok(())
 }
 

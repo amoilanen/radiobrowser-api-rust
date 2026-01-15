@@ -1,6 +1,7 @@
-use crate::db::models::StationHistoryItem;
 use crate::db::DbConnection;
+use crate::db::DbConnectionWrite;
 use crate::db::MysqlConnection;
+use crate::db::models::StationHistoryItem;
 use std::error::Error;
 
 fn change_duplicated(item1: &StationHistoryItem, item2: &StationHistoryItem) -> bool {
@@ -74,7 +75,10 @@ pub fn delete_duplicate_changes(
     Ok(())
 }
 
-pub fn resethistory(conn: &mut MysqlConnection) -> Result<(), Box<dyn Error>> {
+pub fn resethistory<A>(conn: &mut A) -> Result<(), mysql::Error>
+where
+    A: DbConnection + DbConnectionWrite,
+{
     debug!("resethistory()");
     conn.resethistory()?;
     println!("");
