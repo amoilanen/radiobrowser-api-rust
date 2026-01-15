@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.40] 2026-01-15
+### Added
+* Use anyhow instead of dyn error
+
+### Fixed
+* Use Dbwrite for vote and click endpoints
+
+## [0.7.39] 2026-01-14
+### Added
+* Exit if config file cannot be loaded
+
+## [0.7.38] 2026-01-13
+### Changed
+* API: limit default to 1000
+
 ## [0.7.37] 2026-01-13
 ### Added
 * Separate database url for readonly connections, this will help with scaling
