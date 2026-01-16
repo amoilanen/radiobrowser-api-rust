@@ -6,12 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.41] 2026-01-16
+### Added
+* CONFIG: blacklist ips
+* CONFIG: blacklist message
+* WORKER: value of 0 means disable on delete configs
+
 ## [0.7.40] 2026-01-15
 ### Added
 * Use anyhow instead of dyn error
 
 ### Fixed
 * Use Dbwrite for vote and click endpoints
+* Output error if click failed
 
 ## [0.7.39] 2026-01-14
 ### Added
