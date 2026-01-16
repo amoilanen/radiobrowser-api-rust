@@ -210,8 +210,8 @@ pub struct ConfigOptions {
     #[arg(long, env = "CLICK_VALID_TIMEOUT", default_value = "1day")]
     pub click_valid_timeout: String,
 
-    /// Broken streams are removed after this timespan, if they have never worked
-    #[arg(long, env = "BROKEN_STATIONS_NEVER_WORKING_TIMEOUT", default_value = "3days")]
+    /// Broken streams are removed after this timespan, if they have never worked. Disabled by default
+    #[arg(long, env = "BROKEN_STATIONS_NEVER_WORKING_TIMEOUT", default_value = "0secs")]
     pub broken_stations_never_working_timeout: String,
 
     /// Broken streams are removed after this timespan

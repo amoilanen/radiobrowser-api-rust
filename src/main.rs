@@ -155,6 +155,7 @@ where
                 config.clicks_timeout.as_secs(),
                 config.unused_streaming_server_timeout.as_secs(),
                 config.max_station_history,
+                config.recheck_stations,
             );
             if let Err(error) = result {
                 error!("Error: {}", error);

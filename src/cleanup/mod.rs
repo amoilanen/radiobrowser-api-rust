@@ -17,6 +17,7 @@ pub fn do_cleanup<C>(
     clicks_timeout: u64,
     unused_streaming_server_timeout: u64,
     max_station_history: u64,
+    recheck_stations: bool,
 ) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
@@ -35,15 +36,29 @@ where
 
     if delete {
         delete_stations_by_uuid(&conn_readwrite)?;
-        conn_readwrite.delete_never_working(broken_stations_never_working_timeout)?;
-        conn_readwrite.delete_were_working(broken_stations_timeout)?;
+        conn_readwrite.delete_removed_from_history()?;
+        if broken_stations_never_working_timeout > 0 {
+            conn_readwrite.delete_never_working(broken_stations_never_working_timeout)?;
+        }
+        if broken_stations_timeout > 0 {
+            if recheck_stations {
+                conn_readwrite.delete_were_working(broken_stations_timeout)?;
+            } else {
+                warn!("Do not delete broken stations because recheck is disabled. (Never working stations delete not affected.)")
+            }
+        }
         if max_station_history > 0 {
             conn_readwrite.delete_from_history_more_than_entries(max_station_history)?;
         }
-        conn_readwrite.delete_old_checks(checks_timeout)?;
-        conn_readwrite.delete_old_clicks(clicks_timeout)?;
-        conn_readwrite.delete_removed_from_history()?;
-        conn_readwrite.delete_unused_streaming_servers(unused_streaming_server_timeout)?;
+        if checks_timeout > 0 {
+            conn_readwrite.delete_old_checks(checks_timeout)?;
+        }
+        if clicks_timeout > 0 {
+            conn_readwrite.delete_old_clicks(clicks_timeout)?;
+        }
+        if unused_streaming_server_timeout > 0 {
+            conn_readwrite.delete_unused_streaming_servers(unused_streaming_server_timeout)?;
+        }
     }
 
     conn_readwrite.update_stations_clickcount()?;

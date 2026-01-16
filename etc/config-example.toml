@@ -124,19 +124,19 @@ no-migrations = false
 
 ## Cleanup
 ## =======
-## Cleanup worker startup interval
+## Cleanup worker startup interval. 0 = disabled
 #cleanup-interval = "1hour"
 ## The same ip cannot do clicks for the same stream in this timespan
 #click-valid-timeout = "1day"
-## Broken streams are removed after this timespan, if they have never worked.
+## Broken streams are removed after this timespan, if they have never worked. 0 = disabled
 #broken-stations-never-working-timeout = "3days"
-## Broken streams are removed after this timespan.
+## Broken streams are removed after this timespan. 0 = disabled
 #broken-stations-timeout = "5days"
-## Checks are removed after this timespan.
+## Checks are removed after this timespan. 0 = disabled
 #checks-timeout = "5days"
-## Checks are removed after this timespan.
+## Checks are removed after this timespan. 0 = disabled
 #clicks-timeout = "5days"
-## Unused streaming servers are removed after this timespan.
+## Unused streaming servers are removed after this timespan. 0 = disabled
 #unused-streaming-server-timeout = "1day"
 ## reload / redownload some config files
 #refresh-config-interval = "1day"

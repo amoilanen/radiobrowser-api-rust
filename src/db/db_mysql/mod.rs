@@ -854,7 +854,7 @@ impl DbConnectionWrite for MysqlConnection {
     }
 
     fn delete_from_history_more_than_entries(&mut self, entries: u64) -> Result<()> {
-        trace!("delete_removed_from_history()");
+        trace!("delete_from_history_more_than_entries()");
         let query = "WITH myrows AS (select StationUuid,ChangeUuid,StationChangeID,ROW_NUMBER() OVER (PARTITION BY StationUuid ORDER BY Creation DESC) AS rn FROM StationHistory) SELECT StationChangeID FROM myrows WHERE rn > :entries;";
         let mut conn = self.pool.get_conn()?;
         let list: Vec<u64> = conn.exec_map(query, params!(entries), |(changeid,)| changeid)?;
