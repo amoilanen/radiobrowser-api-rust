@@ -276,6 +276,18 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         recheck_stations: options.recheck_stations,
         recheck_interval: parse_duration(&options.recheck_interval)?,
         sub_command: ConfigSubCommand::None,
+        api_ip_blacklist: options.api_ip_blacklist
+            .clone()
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|s|{
+                    s
+                    .trim()
+                    .split(",")
+                    .map(|a| a.to_string())
+                    .collect::<Vec<String>>()
+                }
+            ).collect(),
     };
     
     Ok(config)

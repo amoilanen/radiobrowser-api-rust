@@ -138,6 +138,10 @@ pub struct ConfigOptions {
     #[arg(short = 'm', long, env = "MIRROR", action = clap::ArgAction::Append)]
     pub mirror: Option<Vec<String>>,
 
+    /// List of IP adresses to blacklist from API access
+    #[arg(short = 'B', long, env = "API_IP_BLACKLIST", action = clap::ArgAction::Append)]
+    pub api_ip_blacklist: Option<Vec<String>>,
+
     /// Update caches at an interval
     #[arg(short = 'u', long, env = "UPDATE_CACHES_INTERVAL", default_value = "2mins")]
     pub update_caches_interval: String,
@@ -425,4 +429,5 @@ pub struct Config {
     pub recheck_stations: bool,
     pub recheck_interval: Duration,
     pub sub_command: ConfigSubCommand,
+    pub api_ip_blacklist: Vec<String>,
 }
