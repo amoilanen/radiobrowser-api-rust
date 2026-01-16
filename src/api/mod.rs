@@ -136,7 +136,10 @@ fn encode_station_url<A>(connection_readwrite: &A, station: Option<DbStationItem
     Ok(match station {
         Some(station) => {
             registry.clicks.inc();
-            let _ = connection_readwrite.increase_clicks(&ip, &station, seconds);
+            let click_result = connection_readwrite.increase_clicks(&ip, &station, seconds);
+            if let Err(err) = click_result {
+                error!("{}", err);
+            };
             let station = station.into();
             match format {
                 "json" => {
