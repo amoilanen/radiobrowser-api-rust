@@ -10,6 +10,7 @@ use clap::Parser;
 use humantime;
 use humantime::DurationError;
 use once_cell::sync::OnceCell;
+use rayon::option;
 use uuid::Uuid;
 use std::fs;
 use std::time::Duration;
@@ -288,6 +289,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
                     .collect::<Vec<String>>()
                 }
             ).collect(),
+        api_ip_blacklist_message: options.api_ip_blacklist_message.clone(),
     };
     
     Ok(config)
@@ -323,6 +325,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_string(&toml_config, "stream-update-list", &mut config.streams_to_update_filepath)?;
     update_config_string(&toml_config, "stream-deletion-list", &mut config.streams_to_delete_filepath)?;
     update_config_string(&toml_config, "backup-dir", &mut config.backup_dir)?;
+    update_config_string(&toml_config, "ip-blacklist-message", &mut config.api_ip_blacklist_message)?;
     
     // Numbers with specialized update functions for each field type
     update_config_number_i32(&toml_config, "listen-port", &mut config.listen_port)?;
@@ -404,6 +407,17 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
                 if let Some(server) = item.as_str() {
                     if !config.servers_pull.contains(&server.to_string()) {
                         config.servers_pull.push(server.to_string());
+                    }
+                }
+            }
+        }
+    }
+    if let Some(blacklist_array) = toml_config.get("ip-blacklist") {
+        if let Some(array) = blacklist_array.as_array() {
+            for item in array {
+                if let Some(ip) = item.as_str() {
+                    if !config.api_ip_blacklist.contains(&ip.to_string()) {
+                        config.api_ip_blacklist.push(ip.to_string());
                     }
                 }
             }

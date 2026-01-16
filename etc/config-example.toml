@@ -20,6 +20,10 @@
 #api-default-limit = 100
 ## Absolute limit of entries to return in an API request, even if client wants more
 #api-max-limit = 100000
+## Message to be sent to blacklisted ips
+#ip-blacklist-message = "You were blacklisted"
+## IPs that are blacklisted
+#ip-blacklist = ["127.0.0.1","10.0.0.1"]
 
 ## Cache support
 ## =============

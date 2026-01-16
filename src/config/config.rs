@@ -142,6 +142,10 @@ pub struct ConfigOptions {
     #[arg(short = 'B', long, env = "API_IP_BLACKLIST", action = clap::ArgAction::Append)]
     pub api_ip_blacklist: Option<Vec<String>>,
 
+    /// Message to be sent to blacklisted IPs
+    #[arg(short = 'M', long, env = "API_IP_BLACKLIST_MSG", default_value = "You were blacklisted")]
+    pub api_ip_blacklist_message: String,
+
     /// Update caches at an interval
     #[arg(short = 'u', long, env = "UPDATE_CACHES_INTERVAL", default_value = "2mins")]
     pub update_caches_interval: String,
@@ -430,4 +434,5 @@ pub struct Config {
     pub recheck_interval: Duration,
     pub sub_command: ConfigSubCommand,
     pub api_ip_blacklist: Vec<String>,
+    pub api_ip_blacklist_message: String,
 }
