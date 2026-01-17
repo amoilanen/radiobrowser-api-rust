@@ -495,7 +495,7 @@ fn handle_cached_connection<DBRead,DBWrite>(
 
     let remote_ip: String = request.header("X-Forwarded-For").unwrap_or(&request.remote_addr().ip().to_string()).to_string();
     if config.api_ip_blacklist.contains(&remote_ip) {
-        info!("Rejected blacklisted IP request from: {}", remote_ip);
+        trace!("Rejected blacklisted IP request from: {}", remote_ip);
         return Ok(rouille::Response::text(&config.api_ip_blacklist_message).with_status_code(403));
     }
     
