@@ -1,8 +1,8 @@
 use crate::api::api_response::ApiResponse;
+use anyhow::Result;
 use handlebars::{Handlebars, to_json};
 use serde::{Deserialize, Serialize};
 use serde_json::value::Map;
-use anyhow::Result;
 
 #[derive(Serialize, Deserialize)]
 pub struct Status {
@@ -119,12 +119,20 @@ impl Status {
         }
     }
 
-
     pub fn get_text_json(&self) -> Result<String> {
         Ok(serde_json::to_string(self)?)
     }
 
     pub fn get_text_xml(self) -> Result<String> {
         Ok(self.serialize_xml()?)
+    }
+
+    pub fn get_text_html(self, static_dir: &str) -> Result<String> {
+        let mut handlebars = Handlebars::new();
+        handlebars
+            .register_template_file("stats.hbs", &format!("{}/{}", static_dir, "stats.hbs"))?;
+        let mut data = Map::new();
+        data.insert(String::from("status"), to_json(self));
+        Ok(handlebars.render("stats.hbs", &data)?)
     }
 }

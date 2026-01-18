@@ -1,7 +1,9 @@
+use std::ops::Deref;
+
 use super::AppState;
-use crate::DbConnection;
 use crate::api::data::Status;
 use crate::db::MysqlConnection;
+use crate::{DbConnection, config::Config};
 use anyhow::Result;
 use axum::{
     extract::{Path, State},
@@ -31,6 +33,7 @@ pub async fn endpoint_get_stats(
     Path(format): Path<String>,
 ) -> impl IntoResponse {
     let connection_readonly = appstate.db_readonly;
+    let config: Config = appstate.config.deref().clone();
 
     let status = match get_status(connection_readonly) {
         Ok(status) => status,
@@ -53,6 +56,15 @@ pub async fn endpoint_get_stats(
             Ok(body) => (
                 StatusCode::OK,
                 [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+                body,
+            )
+                .into_response(),
+            Err(_err) => (StatusCode::INTERNAL_SERVER_ERROR, "decoding error").into_response(),
+        },
+        "html" => match status.get_text_html(&config.static_files_dir) {
+            Ok(body) => (
+                StatusCode::OK,
+                [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
                 body,
             )
                 .into_response(),
