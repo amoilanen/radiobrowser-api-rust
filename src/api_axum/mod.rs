@@ -7,6 +7,7 @@ use axum::{
     routing::get,
 };
 use std::{ops::Deref, sync::Arc, thread};
+use tower_http::cors::CorsLayer;
 
 #[derive(Clone)]
 struct AppState {
@@ -36,9 +37,11 @@ fn get_router(config: Config) -> Router {
     let state = AppState {
         config: Arc::new(config),
     };
+
     Router::new()
         .route("/{format}/config", get(endpoint_json_config))
         .with_state(state)
+        .layer(CorsLayer::permissive())
 }
 
 async fn endpoint_json_config(

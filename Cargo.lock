@@ -2420,6 +2420,7 @@ dependencies = [
  "threadpool",
  "tokio",
  "toml",
+ "tower-http",
  "url",
  "uuid",
  "website-icon-extract",
