@@ -43,7 +43,7 @@ pub async fn access_log(req: Request<Body>, next: Next) -> Response {
         .unwrap_or_else(|_| "-".to_string());
 
     println!(
-        "{} {} - [{}] \"{} {}\" {} 0 \"{}\" \"{}\"",
+        "AXUM {} {} - [{}] \"{} {}\" {} 0 \"{}\" \"{}\"",
         remote_ip, secs, ts, method, path, status, referer, ua
     );
 
