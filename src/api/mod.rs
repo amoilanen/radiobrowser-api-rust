@@ -206,50 +206,6 @@ fn encode_extra(list : Vec<ExtraInfo>, format : &str, tag_name: &str) -> Result<
     })
 }
 
-fn encode_status(status: Status, format : &str, static_dir: &str) -> ApiResponse {
-    match format {
-        "json" => {
-            let j = serde_json::to_string(&status);
-            match j {
-                Ok(j) => ApiResponse::Text(j),
-                Err(err) => {
-                    error!("Unable to serialize object to JSON {}",err);
-                    ApiResponse::ServerError("Unable to serialize object to JSON".to_string())
-                },
-            }
-        },
-        "xml" => {
-            let j = status.serialize_xml();
-            match j {
-                Ok(j) => ApiResponse::Text(j),
-                Err(err) => {
-                    error!("Unable to serialize object to XML {}",err);
-                    ApiResponse::ServerError("Unable to serialize object to XML".to_string())
-                },
-            }
-        },
-        "html" => {
-            let mut handlebars = Handlebars::new();
-            let y = handlebars.register_template_file("stats.hbs", &format!("{}/{}",static_dir,"stats.hbs"));
-            if y.is_ok(){
-                let mut data = Map::new();
-                data.insert(String::from("status"), to_json(status));
-                let rendered = handlebars.render("stats.hbs", &data);
-                match rendered {
-                    Ok(rendered) => ApiResponse::Text(rendered),
-                    Err(err) => {
-                        error!("Unable to render HTML {}",err);
-                        ApiResponse::ServerError("Unable to render HTML".to_string())
-                    },
-                }
-            }else{
-                error!("unable register template file: stats.hbs");
-                ApiResponse::ServerError("unable to send stats".to_string())
-            }
-        },
-        _ => ApiResponse::UnknownContentType
-    }
-}
 
 /*
 pub fn start_unavailable<F, T>(config: Config, func: F) -> JoinHandle<T> where
@@ -701,7 +657,7 @@ fn do_api_calls<DBRead,DBWrite>(
             "tags" => Ok((true,encode_extra(connection_readonly.get_extra("TagCache", "TagName", filter, all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "tag")?)),
             "stations" => Ok((true,Station::get_response(connection_readonly.get_stations_by_all(&all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(), format)?)),
             "servers" => Ok((true,dns_resolve(format)?)),
-            "stats" => Ok((true,encode_status(get_status(connection_readonly)?, format, &config.static_files_dir))),
+            "stats" => Ok((true,Status::encode_status(get_status(connection_readonly)?, format, &config.static_files_dir))),
             "checks" => Ok((true,StationCheck::get_response(connection_readonly.get_checks(None, all_params.param_last_checkuuid, all_params.param_seconds, false, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(),format)?)),
             "clicks" => Ok((true,StationClick::get_response(connection_readonly.get_clicks(None, all_params.param_last_clickuuid, all_params.param_seconds, all_params.param_limit)?.drain(..).map(|x|x.into()).collect(),format)?)),
             "checksteps" => Ok((true,StationCheckStep::get_response(connection_readonly.select_station_check_steps_by_stations(&all_params.param_uuids)?.drain(..).map(|x|x.into()).collect(), format)?)),

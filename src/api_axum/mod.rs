@@ -1,8 +1,9 @@
 mod appstate;
 mod config;
 mod logs;
+mod stats;
 
-use crate::config::Config;
+use crate::{api_axum::stats::endpoint_get_stats, config::Config, db::MysqlConnection};
 pub use appstate::AppState;
 use axum::{
     Router,
@@ -15,7 +16,10 @@ use std::net::SocketAddr;
 use std::{sync::Arc, thread};
 use tower_http::cors::CorsLayer;
 
-pub fn start_axum_in_thread(config: Config) -> thread::JoinHandle<()> {
+pub fn start_axum_in_thread(
+    connection_readonly: MysqlConnection,
+    config: Config,
+) -> thread::JoinHandle<()> {
     thread::spawn(|| {
         let bind_addr = format!("{}:{}", config.listen_host, config.listen_port + 1);
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -23,8 +27,13 @@ pub fn start_axum_in_thread(config: Config) -> thread::JoinHandle<()> {
             .build()
             .expect("tokio runtime");
 
+        let state = AppState {
+            config: Arc::new(config),
+            db_readonly: connection_readonly,
+        };
+
         rt.block_on(async {
-            let app = get_router(config);
+            let app = get_router(state);
 
             let listener = tokio::net::TcpListener::bind(bind_addr)
                 .await
@@ -40,14 +49,11 @@ pub fn start_axum_in_thread(config: Config) -> thread::JoinHandle<()> {
     })
 }
 
-fn get_router(config: Config) -> Router {
-    let state = AppState {
-        config: Arc::new(config),
-    };
-
+fn get_router(appstate: AppState) -> Router {
     Router::new()
         .route("/{format}/config", get(endpoint_get_config))
-        .with_state(state)
+        .route("/{format}/stats", get(endpoint_get_stats))
+        .with_state(appstate)
         .layer(CorsLayer::permissive())
         .layer(middleware::from_fn(access_log))
 }

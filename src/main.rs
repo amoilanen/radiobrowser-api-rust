@@ -291,14 +291,14 @@ fn mainloopitem(
             );
         }
         ConfigSubCommand::API => {
-            let _axum_handle = start_axum_in_thread(config.clone());
+            let _axum_handle = start_axum_in_thread(connection_readonly.clone(), config.clone());
             api::start(connection_readwrite, connection_readonly, config);
         }
         ConfigSubCommand::CleanUpWorker => {
             cleanup_jobs_loop(connection_readwrite.clone());
         }
         _ => {
-            let _axum_handle = start_axum_in_thread(config.clone());
+            let _axum_handle = start_axum_in_thread(connection_readonly.clone(), config.clone());
             start_cleanup_jobs(connection_readwrite.clone());
             api::start(connection_readwrite, connection_readonly, config);
         }
