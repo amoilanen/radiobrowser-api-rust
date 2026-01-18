@@ -9,6 +9,7 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.100"
+axum = "0.8.8"
 av-stream-info-rust = { version = "0.13.1", features = ["blocking", "brotli", "gzip", "deflate"] }
 celes = "2.6.0"
 chrono = { version = "0.4.43", features = ["serde"] }
@@ -39,6 +40,7 @@ serde_json = "1.0.149"
 serde_with = "3.16.1"
 signal-hook = "0.4.1"
 threadpool = "1.8.1"
+tokio = { version = "1.49.0", features = ["macros", "rt-multi-thread"] }
 toml = "0.9.8"
 url = "2.5.8"
 uuid = { version = "1.19.0", features = ["serde", "v4"] }

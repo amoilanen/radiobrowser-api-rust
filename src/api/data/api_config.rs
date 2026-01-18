@@ -113,6 +113,14 @@ impl ApiConfig {
             _ => ApiResponse::UnknownContentType,
         })
     }
+
+    pub fn get_text_json(&self) -> Result<String> {
+        Ok(serde_json::to_string(self)?)
+    }
+
+    pub fn get_text_xml(self) -> Result<String> {
+        Ok(ApiConfig::serialize_config(self)?)
+    }
 }
 
 impl From<Config> for ApiConfig {

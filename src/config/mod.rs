@@ -10,7 +10,6 @@ use clap::Parser;
 use humantime;
 use humantime::DurationError;
 use once_cell::sync::OnceCell;
-use rayon::option;
 use uuid::Uuid;
 use std::fs;
 use std::time::Duration;
