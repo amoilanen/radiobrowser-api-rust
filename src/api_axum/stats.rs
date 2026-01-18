@@ -37,7 +37,8 @@ pub async fn endpoint_get_stats(
 
     let status = match get_status(connection_readonly) {
         Ok(status) => status,
-        Err(_err) => {
+        Err(err) => {
+            error!("Stats endpoint: {}", err);
             return (StatusCode::INTERNAL_SERVER_ERROR,).into_response();
         }
     };
