@@ -1,5 +1,6 @@
 use crate::api::api_response::ApiResponse;
 use crate::api::data::StationHistoryCurrent;
+use crate::api::data::station_soundtouch::StationSoundTouch;
 use crate::db::models::DbStationItem;
 use anyhow::Result;
 use chrono::DateTime;
@@ -111,6 +112,18 @@ impl Station {
             name: station.name,
             url: station.url_resolved,
         };
+    }
+
+    pub fn serialize_to_soundtouch(mut entries: Vec<Station>) -> Result<String> {
+        let converted: Vec<StationSoundTouch> =
+            entries.drain(..).map(|station| station.into()).collect();
+
+        if converted.len() == 1 {
+            let item = converted.first().unwrap();
+            Ok(serde_json::to_string(&item)?)
+        }else{
+            Ok(serde_json::to_string(&converted)?)
+        }
     }
 
     pub fn serialize_to_csv(entries: Vec<Station>) -> Result<String> {
@@ -417,6 +430,7 @@ impl Station {
 
     pub fn get_response(list: Vec<Station>, format: &str) -> Result<ApiResponse> {
         Ok(match format {
+            "soundtouch" => ApiResponse::Text(Station::serialize_to_soundtouch(list)?),
             "csv" => ApiResponse::Text(Station::serialize_to_csv(list)?),
             "json" => ApiResponse::Text(serde_json::to_string(&list)?),
             "xml" => ApiResponse::Text(Station::serialize_station_list(list)?),

@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.43] 2026-02-05
+### Added
+* API: basic soundtouch support
+
+## [0.7.42] 2026-01-18
+### Added
+* API: basic AXUM support
+
 ## [0.7.41] 2026-01-16
 ### Added
 * CONFIG: blacklist ips

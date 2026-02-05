@@ -11,6 +11,7 @@ mod station_history;
 mod station;
 mod status;
 mod station_export;
+mod station_soundtouch;
 
 pub use self::api_config::ApiConfig as ApiConfig;
 pub use self::api_language::ApiLanguage as ApiLanguage;

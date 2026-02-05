@@ -559,6 +559,7 @@ fn handle_cached_connection<DBRead,DBWrite>(
             match output_content_type_short {
                 "html" => result.with_unique_header("Content-Type", "text/html"),
                 "" => result.with_unique_header("Content-Type", "text/html"),
+                "soundtouch" => result.with_unique_header("Content-Type", "application/json"),
                 "json" => result.with_unique_header("Content-Type", "application/json"),
                 "xml" => result.with_unique_header("Content-Type", "text/xml"),
                 "m3u" => result.with_unique_header("Content-Type", "audio/mpegurl").with_unique_header("Content-Disposition", r#"inline; filename="playlist.m3u""#),
