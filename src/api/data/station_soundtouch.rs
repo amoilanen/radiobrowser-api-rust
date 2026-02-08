@@ -59,11 +59,11 @@ impl From<Station> for StationSoundTouch {
             audio: StationSoundTouchAudio {
                 has_playlist: true,
                 is_realtime: true,
-                stream_url: value.url_resolved.clone(),
+                stream_url: value.url.clone(),
                 streams: vec![StationSoundTouchAudioStreams {
                     has_playlist: true,
                     is_realtime: true,
-                    stream_url: value.url_resolved,
+                    stream_url: value.url,
                 }],
             },
         }

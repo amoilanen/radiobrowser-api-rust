@@ -158,6 +158,10 @@ fn encode_station_url<A>(connection_readwrite: &A, station: Option<DbStationItem
                     let list = vec![station];
                     ApiResponse::Text(Station::serialize_to_pls(list, true))
                 },
+                "soundtouch" => {
+                    let list = vec![station];
+                    ApiResponse::Text(Station::serialize_to_soundtouch(list)?)
+                }
                 _ => ApiResponse::UnknownContentType
             }
         },
