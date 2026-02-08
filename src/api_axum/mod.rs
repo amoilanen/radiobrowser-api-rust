@@ -1,38 +1,33 @@
 mod appstate;
+mod cache;
 mod config;
 mod logs;
+mod metrics;
 mod stats;
-mod cache;
 
-use crate::{api_axum::stats::endpoint_get_stats, config::Config, db::MysqlConnection};
+use crate::api::cache::GenericCache;
+use crate::{config::Config, db::MysqlConnection, prometheus_exporter::RegistryLinks};
 pub use appstate::AppState;
 use axum::{
     Router,
     middleware::{self},
     routing::get,
 };
+use cache::cache_layer;
 use config::endpoint_get_config;
 use logs::access_log;
+use metrics::endpoint_get_metrics;
+use stats::endpoint_get_stats;
 use std::{net::SocketAddr, time::Duration};
 use std::{sync::Arc, thread};
 use tower_http::cors::CorsLayer;
-use crate::api::cache::GenericCache;
-use cache::cache_layer;
 
 pub fn start_axum_in_thread(
     connection_readonly: MysqlConnection,
     config: Config,
+    registry: RegistryLinks,
+    cache: GenericCache,
 ) -> thread::JoinHandle<()> {
-    let cache = GenericCache::new(
-        config.cache_type.clone().into(),
-        config.cache_url.clone(),
-        config
-            .cache_ttl
-            .as_secs()
-            .try_into()
-            .expect("cache-ttl is too high"),
-    );
-
     if cache.needs_cleanup() {
         let mut cache_cleanup = cache.clone();
         thread::spawn(move || {
@@ -55,6 +50,7 @@ pub fn start_axum_in_thread(
             config: Arc::new(config),
             db_readonly: connection_readonly,
             cache,
+            registry,
         };
 
         rt.block_on(async {
@@ -75,11 +71,22 @@ pub fn start_axum_in_thread(
 }
 
 fn get_router(appstate: AppState) -> Router {
-    Router::new()
+    let uncached = Router::new()
+        .route("/metrics", get(endpoint_get_metrics))
+        .with_state(appstate.clone())
+        .layer(CorsLayer::permissive())
+        .layer(middleware::from_fn(access_log));
+
+    let cached = Router::new()
         .route("/{format}/config", get(endpoint_get_config))
         .route("/{format}/stats", get(endpoint_get_stats))
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
-        .layer(axum::middleware::from_fn_with_state(appstate.clone(), cache_layer))
-        .layer(middleware::from_fn(access_log))
+        .layer(axum::middleware::from_fn_with_state(
+            appstate.clone(),
+            cache_layer,
+        ))
+        .layer(middleware::from_fn(access_log));
+
+    Router::new().merge(uncached).merge(cached)
 }

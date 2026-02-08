@@ -7,6 +7,7 @@ extern crate log;
 #[macro_use]
 extern crate prometheus;
 
+use crate::api::cache::GenericCache;
 use crate::api_axum::start_axum_in_thread;
 use crate::cli::delete_duplicate_changes;
 use crate::cli::resethistory;
@@ -27,6 +28,7 @@ use std::time::Duration;
 use std::time::Instant;
 use std::{thread, time};
 
+mod prometheus_exporter;
 mod api;
 mod api_axum;
 mod backup;
@@ -291,16 +293,22 @@ fn mainloopitem(
             );
         }
         ConfigSubCommand::API => {
-            let _axum_handle = start_axum_in_thread(connection_readonly.clone(), config.clone());
-            api::start(connection_readwrite, connection_readonly, config);
+            let registry = prometheus_exporter::create_registry(&config.prometheus_exporter_prefix).expect("Unable to create prometheus registry.");
+            let cache = GenericCache::new(config.cache_type.clone().into(), config.cache_url.clone(), config.cache_ttl.as_secs().try_into().expect("cache-ttl is too high"));
+
+            let _axum_handle = start_axum_in_thread(connection_readonly.clone(), config.clone(), registry.clone(), cache.clone());
+            api::start(connection_readwrite, connection_readonly, config, registry, cache);
         }
         ConfigSubCommand::CleanUpWorker => {
             cleanup_jobs_loop(connection_readwrite.clone());
         }
         _ => {
-            let _axum_handle = start_axum_in_thread(connection_readonly.clone(), config.clone());
+            let registry = prometheus_exporter::create_registry(&config.prometheus_exporter_prefix).expect("Unable to create prometheus registry.");
+            let cache = GenericCache::new(config.cache_type.clone().into(), config.cache_url.clone(), config.cache_ttl.as_secs().try_into().expect("cache-ttl is too high"));
+
+            let _axum_handle = start_axum_in_thread(connection_readonly.clone(), config.clone(), registry.clone(), cache.clone());
             start_cleanup_jobs(connection_readwrite.clone());
-            api::start(connection_readwrite, connection_readonly, config);
+            api::start(connection_readwrite, connection_readonly, config, registry, cache);
         }
     }
     Ok(())

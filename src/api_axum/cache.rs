@@ -25,6 +25,7 @@ pub async fn cache_layer(
     if let Some(cached) = state.cache.get(&cache_key) {
         if let Ok(entry) = serde_json::from_str::<CachedResponse>(&cached) {
             info!("return cached");
+            state.registry.cache_hits.inc();
             return (
                 StatusCode::OK,
                 [(axum::http::header::CONTENT_TYPE, entry.content_type)],
@@ -62,6 +63,7 @@ pub async fn cache_layer(
         }
     }
     info!("return refreshed: {}", content_type);
+    state.registry.cache_misses.inc();
 
     // Reconstruct response
     Response::from_parts(parts, Body::from(bytes))

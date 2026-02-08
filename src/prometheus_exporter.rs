@@ -1,5 +1,5 @@
-use crate::api::api_response::ApiResponse;
-use crate::db::DbConnection;
+//use crate::api::api_response::ApiResponse;
+use crate::{api::ApiResponse, db::DbConnection};
 use anyhow::Result;
 use prometheus::{
     Encoder, HistogramVec, IntCounter, IntCounterVec, IntGauge, Registry, TextEncoder,
@@ -100,6 +100,23 @@ pub fn render<A>(
 where
     A: DbConnection,
 {
+    Ok(ApiResponse::Text(render_internal(
+        connection_new,
+        broken_stations_never_working_timeout,
+        broken_stations_timeout,
+        registry,
+    )?))
+}
+
+pub fn render_internal<A>(
+    connection_new: &A,
+    broken_stations_never_working_timeout: u64,
+    broken_stations_timeout: u64,
+    registry: RegistryLinks,
+) -> Result<String>
+where
+    A: DbConnection,
+{
     let stations_broken = connection_new.get_station_count_broken()?;
     let stations_working = connection_new.get_station_count_working()?;
     let stations_todo = connection_new.get_station_count_todo(24)?;
@@ -132,5 +149,5 @@ where
     encoder.encode(&metric_families, &mut buffer)?;
 
     // Output to the standard output.
-    Ok(ApiResponse::Text(String::from_utf8(buffer)?))
+    Ok(String::from_utf8(buffer)?)
 }

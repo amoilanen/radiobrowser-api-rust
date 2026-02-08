@@ -6,24 +6,21 @@ extern crate dns_lookup;
 
 pub mod data;
 mod parameters;
-mod prometheus_exporter;
 mod api_error;
 mod api_response;
 pub mod cache;
 mod all_params;
 
-//use std::thread::JoinHandle;
-//use rouille::Server;
+use crate::api::cache::GenericCache;
 use crate::api::data::ApiCountry;
 use crate::api::data::ApiLanguage;
 use crate::db::DbConnectionWrite;
+use crate::prometheus_exporter::RegistryLinks;
 use all_params::AllParameters;
-use prometheus_exporter::RegistryLinks;
 
-use api_response::ApiResponse;
+pub use api_response::ApiResponse;
 
 use anyhow::Result;
-use std::convert::TryInto;
 use std::thread;
 use std::time::Duration;
 use api_error::ApiError;
@@ -236,6 +233,8 @@ pub fn start<DBWrite: 'static, DBRead: 'static>(
     connection_readwrite: DBWrite,
     connection_readonly: DBRead,
     config: Config,
+    registry: RegistryLinks,
+    cache: GenericCache,
 ) where
     DBWrite: std::marker::Send + std::marker::Sync + Clone + DbConnection + DbConnectionWrite,
     DBRead: std::marker::Send + std::marker::Sync + Clone + DbConnection,
@@ -243,25 +242,20 @@ pub fn start<DBWrite: 'static, DBRead: 'static>(
     let listen_str = format!("{}:{}", config.listen_host, config.listen_port);
     info!("Listen on {} with {} threads", listen_str, config.threads);
 
-    let registry = prometheus_exporter::create_registry(&config.prometheus_exporter_prefix);
-    if let Ok(registry) = registry {
-        let cache = cache::GenericCache::new(config.cache_type.clone().into(), config.cache_url.clone(), config.cache_ttl.as_secs().try_into().expect("cache-ttl is too high"));
-
-        if cache.needs_cleanup() {
-            let mut cache_cleanup = cache.clone();
-            thread::spawn(move || {
-                loop{
-                    trace!("Cache cleanup run..");
-                    cache_cleanup.cleanup();
-                    thread::sleep(Duration::from_secs(60));
-                }
-            });
-        }
-
-        rouille::start_server_with_pool(listen_str, Some(config.threads), move |request| {
-            handle_connection(&connection_readwrite, &connection_readonly, request, config.clone(), registry.clone(), cache.clone())
+    if cache.needs_cleanup() {
+        let mut cache_cleanup = cache.clone();
+        thread::spawn(move || {
+            loop{
+                trace!("Cache cleanup run..");
+                cache_cleanup.cleanup();
+                thread::sleep(Duration::from_secs(60));
+            }
         });
     }
+
+    rouille::start_server_with_pool(listen_str, Some(config.threads), move |request| {
+        handle_connection(&connection_readwrite, &connection_readonly, request, config.clone(), registry.clone(), cache.clone())
+    });
 }
 
 fn get_status<A>(connection_readonly: &A) -> Result<Status> where A: DbConnection {
@@ -609,7 +603,7 @@ fn do_api_calls<DBRead,DBWrite>(
         match file_name {
             "metrics" => {
                 if config.prometheus_exporter {
-                    Ok((false, prometheus_exporter::render(connection_readonly, config.broken_stations_never_working_timeout.as_secs(), config.broken_stations_timeout.as_secs(), registry)?))
+                    Ok((false, crate::prometheus_exporter::render(connection_readonly, config.broken_stations_never_working_timeout.as_secs(), config.broken_stations_timeout.as_secs(), registry)?))
                 }else{
                     Ok((true, ApiResponse::Locked("Exporter not enabled!".to_string())))
                 }
