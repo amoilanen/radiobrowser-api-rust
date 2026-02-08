@@ -126,7 +126,7 @@ sudo systemctl start radiobrowser
 ```bash
 # choose correct distribution version from page!
 wget https://gitlab.com/api/v4/projects/51058931/packages/generic/releases/0.7.42/radiobrowser-api-rust_0.7.42_ubuntu_24.04_amd64.deb
-sudo apt install default-mysql-server
+sudo apt install mariadb-server
 sudo dpkg -i radiobrowser-api-rust_0.7.42_amd64.deb
 cat /usr/share/radiobrowser/init.sql | mysql
 ```
@@ -139,10 +139,10 @@ Requirements:
 * mariadb or mysql
 
 ```bash
-# install packages (ubuntu 18.04)
+# install packages (ubuntu 24.04)
 curl https://sh.rustup.rs -sSf | sh
 sudo apt install libssl-dev pkg-config gcc
-sudo apt install default-mysql-server
+sudo apt install mariadb-server
 ```
 
 ```bash
@@ -155,8 +155,7 @@ cat init.sql | mysql
 bash install_from_source.sh
 
 # test it
-xdg-open http://localhost/webservice/xml/countries
-# or just open the link with your favourite browser
+xdg-open http://localhost/
 ```
 
 ### docker setup
