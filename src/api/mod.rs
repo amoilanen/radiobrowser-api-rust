@@ -9,7 +9,7 @@ mod parameters;
 mod prometheus_exporter;
 mod api_error;
 mod api_response;
-mod cache;
+pub mod cache;
 mod all_params;
 
 //use std::thread::JoinHandle;
@@ -427,7 +427,7 @@ fn handle_cached_connection<DBRead,DBWrite>(
     request: &rouille::Request,
     config: Config,
     registry: RegistryLinks,
-    mut cache: cache::GenericCache,
+    cache: cache::GenericCache,
 ) -> Result<rouille::Response> where
     DBRead: DbConnection,
     DBWrite: DbConnection + DbConnectionWrite

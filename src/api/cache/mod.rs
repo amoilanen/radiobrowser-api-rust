@@ -33,7 +33,7 @@ impl GenericCache {
             }
         }
     }
-    pub fn set(&mut self, key: &str, value: &str) {
+    pub fn set(&self, key: &str, value: &str) {
         match self {
             GenericCache::None => {}
             GenericCache::BuiltIn(builtin) => {

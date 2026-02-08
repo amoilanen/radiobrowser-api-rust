@@ -17,7 +17,7 @@ impl MemcachedCache {
         let result = client.get(key)?;
         Ok(result)
     }
-    fn set_internal(&mut self, key: &str, value: &str, expire: u16) -> Result<()> {
+    fn set_internal(&self, key: &str, value: &str, expire: u16) -> Result<()> {
         let client = memcache::Client::connect(self.cache_url.clone())?;
         client.set(key, value, expire.into())?;
         Ok(())
@@ -33,7 +33,7 @@ impl MemcachedCache {
             }
         }
     }
-    pub fn set(&mut self, key: &str, value: &str) {
+    pub fn set(&self, key: &str, value: &str) {
         trace!("SET {} {}", key.len(), key);
         let result = self.set_internal(key, value, self.ttl);
         if let Err(err) = result {

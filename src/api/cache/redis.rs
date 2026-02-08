@@ -21,7 +21,7 @@ impl RedisCache {
             Err(_) => Ok(None),
         }
     }
-    fn set_internal(&mut self, key: &str, value: &str, expire: u16) -> Result<(), RedisError> {
+    fn set_internal(&self, key: &str, value: &str, expire: u16) -> Result<(), RedisError> {
         let client = redis::Client::open(self.cache_url.clone())?;
         let mut con = client.get_connection()?;
         con.set_ex::<_, _, ()>(key, value, expire as u64)?;
@@ -38,7 +38,7 @@ impl RedisCache {
             }
         }
     }
-    pub fn set(&mut self, key: &str, value: &str) {
+    pub fn set(&self, key: &str, value: &str) {
         trace!("SET {} {}", key.len(), key);
         let result = self.set_internal(key, value, self.ttl);
         if let Err(err) = result {
