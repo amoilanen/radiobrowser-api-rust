@@ -75,7 +75,7 @@ fn get_router(appstate: AppState) -> Router {
         .route("/metrics", get(endpoint_get_metrics))
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
-        .layer(middleware::from_fn(access_log));
+        .layer(middleware::from_fn_with_state(appstate.clone(), access_log));
 
     let cached = Router::new()
         .route("/{format}/config", get(endpoint_get_config))
@@ -86,7 +86,7 @@ fn get_router(appstate: AppState) -> Router {
             appstate.clone(),
             cache_layer,
         ))
-        .layer(middleware::from_fn(access_log));
+        .layer(middleware::from_fn_with_state(appstate.clone(), access_log));
 
     Router::new().merge(uncached).merge(cached)
 }

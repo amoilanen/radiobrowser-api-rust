@@ -1,17 +1,49 @@
 use axum::{
     body::Body,
-    extract::ConnectInfo,
+    extract::{ConnectInfo, State},
     http::{HeaderMap, Request, header},
     middleware::Next,
     response::Response,
 };
 use std::{net::SocketAddr, time::Instant};
 
+use crate::api_axum::AppState;
+
 fn header_str(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
     headers.get(name).and_then(|v| v.to_str().ok())
 }
 
-pub async fn access_log(req: Request<Body>, next: Next) -> Response {
+fn clean_url(original_url: &str) -> Option<&str> {
+    let url_without_query: Vec<&str> = original_url.split("?").collect();
+    if url_without_query.len() > 0 {
+        let matches = url_without_query[0].matches("/");
+        let filtered = match matches.count() {
+            4 => url_without_query[0].rsplitn(2, "/").collect::<Vec<&str>>()[1],
+            3 => {
+                if url_without_query[0].contains("/stations/") {
+                    url_without_query[0]
+                } else {
+                    url_without_query[0].rsplitn(2, "/").collect::<Vec<&str>>()[1]
+                }
+            }
+            _ => url_without_query[0],
+        };
+        Some(filtered)
+    } else {
+        None
+    }
+}
+
+pub async fn access_log(State(state): State<AppState>, req: Request<Body>, next: Next) -> Response {
+    let registry = state.registry;
+    let timer = registry
+        .timer
+        .with_label_values(&[req.method()])
+        .start_timer();
+
+    let url = req.uri().to_string();
+    let cleaned_url = clean_url(&url);
+
     let start = Instant::now();
 
     let method = req.method().clone();
@@ -46,6 +78,18 @@ pub async fn access_log(req: Request<Body>, next: Next) -> Response {
         "AXUM {} {} - [{}] \"{} {}\" {} 0 \"{}\" \"{}\"",
         remote_ip, secs, ts, method, path, status, referer, ua
     );
+
+    match cleaned_url {
+        Some(cleaned_url) => {
+            registry
+                .api_calls
+                .with_label_values(&[method.as_str(), cleaned_url, &res.status().as_str()])
+                .inc();
+        }
+        None => {}
+    };
+
+    timer.observe_duration();
 
     res
 }
