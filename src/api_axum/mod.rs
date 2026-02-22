@@ -1,20 +1,24 @@
 mod appstate;
 mod cache;
 mod config;
+mod countries;
 mod logs;
 mod metrics;
+mod paramtype;
 mod stats;
 
-use crate::api::cache::GenericCache;
+use crate::api_axum::countries::{endpoint_post_countries, endpoint_post_countries_filtered};
+use crate::{api::cache::GenericCache, api_axum::countries::endpoint_get_countries_filtered};
 use crate::{config::Config, db::MysqlConnection, prometheus_exporter::RegistryLinks};
 pub use appstate::AppState;
 use axum::{
     Router,
     middleware::{self},
-    routing::get,
+    routing::{get, post},
 };
 use cache::cache_layer;
 use config::endpoint_get_config;
+use countries::endpoint_get_countries;
 use logs::access_log;
 use metrics::endpoint_get_metrics;
 use stats::endpoint_get_stats;
@@ -80,6 +84,16 @@ fn get_router(appstate: AppState) -> Router {
     let cached = Router::new()
         .route("/{format}/config", get(endpoint_get_config))
         .route("/{format}/stats", get(endpoint_get_stats))
+        .route("/{format}/countries", get(endpoint_get_countries))
+        .route(
+            "/{format}/countries/{filter}",
+            get(endpoint_get_countries_filtered),
+        )
+        .route("/{format}/countries", post(endpoint_post_countries))
+        .route(
+            "/{format}/countries/{filter}",
+            post(endpoint_post_countries_filtered),
+        )
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
         .layer(axum::middleware::from_fn_with_state(
