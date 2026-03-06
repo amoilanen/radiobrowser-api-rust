@@ -12,6 +12,7 @@ pub struct RegistryLinks {
     pub timer: HistogramVec,
 
     pub api_calls: IntCounterVec,
+    pub content_type_requests: IntCounterVec,
     pub clicks: IntCounter,
     pub cache_hits: IntCounter,
     pub cache_misses: IntCounter,
@@ -32,6 +33,10 @@ pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
     let api_calls = IntCounterVec::new(
         opts!("api_calls", "Calls to the api"),
         &["method", "url", "status_code"],
+    )?;
+    let content_type_requests = IntCounterVec::new(
+        opts!("content_type_requests", "Requests counted by content-type and method"),
+        &["method", "content_type"],
     )?;
     let clicks = IntCounter::new("station_clicks", "Clicks on stations")?;
     let cache_hits = IntCounter::new("cache_hits", "Cache hits")?;
@@ -61,6 +66,7 @@ pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
     let registry = Registry::new_custom(Some(prefix.to_string()), None)?;
     registry.register(Box::new(timer.clone()))?;
     registry.register(Box::new(api_calls.clone()))?;
+    registry.register(Box::new(content_type_requests.clone()))?;
     registry.register(Box::new(clicks.clone()))?;
     registry.register(Box::new(cache_hits.clone()))?;
     registry.register(Box::new(cache_misses.clone()))?;
@@ -77,6 +83,7 @@ pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
         registry,
         timer,
         api_calls,
+        content_type_requests,
         clicks,
         cache_hits,
         cache_misses,

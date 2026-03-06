@@ -52,6 +52,9 @@ pub async fn access_log(State(state): State<AppState>, req: Request<Body>, next:
     let h = req.headers();
     let referer = header_str(h, header::REFERER).unwrap_or("-").to_string();
     let ua = header_str(h, header::USER_AGENT).unwrap_or("-").to_string();
+    let content_type = header_str(h, header::CONTENT_TYPE)
+        .map(|v| v.split(';').next().unwrap_or(v).trim().to_string())
+        .unwrap_or_else(|| "none".to_string());
     let remote_ip = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
@@ -88,6 +91,10 @@ pub async fn access_log(State(state): State<AppState>, req: Request<Body>, next:
         }
         None => {}
     };
+    registry
+        .content_type_requests
+        .with_label_values(&[method.as_str(), &content_type])
+        .inc();
 
     timer.observe_duration();
 

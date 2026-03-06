@@ -355,10 +355,14 @@ fn handle_connection<DBRead,DBWrite>(
     let remote_ip: String = request.header("X-Forwarded-For").unwrap_or(&request.remote_addr().ip().to_string()).to_string();
     let referer: String = request.header("Referer").unwrap_or(&"-".to_string()).to_string();
     let user_agent: String = request.header("User-agent").unwrap_or(&"-".to_string()).to_string();
+    let content_type: String = request.header("Content-Type")
+        .map(|v| v.split(';').next().unwrap_or(v).trim().to_string())
+        .unwrap_or_else(|| "none".to_string());
 
     let log_dir = config.log_dir.clone();
     let now = chrono::Utc::now().format("%d/%m/%Y:%H:%M:%S%.6f");
     let registry2 = registry.clone();
+    let content_type2 = content_type.clone();
     let log_ok = |req: &Request, resp: &Response, elap: std::time::Duration| {
         let cleaned_url = clean_url(req.raw_url());
         match cleaned_url {
@@ -369,6 +373,7 @@ fn handle_connection<DBRead,DBWrite>(
                 error!("Invalid url split result: {} {}", req.raw_url(), err);
             }
         }
+        registry2.content_type_requests.with_label_values(&[req.method(), &content_type2]).inc();
 
         let line = format!(r#"{} {},{:09} - [{}] "{} {}" {} {} "{}" "{}""#, remote_ip, elap.as_secs(), elap.subsec_nanos(), now, req.method(), req.raw_url(), resp.status_code, 0, referer, user_agent);
         if log_dir.trim().is_empty() {
@@ -389,6 +394,7 @@ fn handle_connection<DBRead,DBWrite>(
                 error!("Invalid url split result: {} {}", req.raw_url(), err);
             }
         }
+        registry2.content_type_requests.with_label_values(&[req.method(), &content_type]).inc();
 
         let line = format!(r#"{} {},{:09} - [{}] "{} {}" {}"#, remote_ip, elap.as_secs(), elap.subsec_nanos(), now, req.method(), req.raw_url(), 500);
         if log_dir.trim().is_empty() {
