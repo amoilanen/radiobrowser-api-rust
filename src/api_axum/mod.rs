@@ -3,6 +3,7 @@ mod cache;
 mod config;
 mod countries;
 mod logs;
+mod mcp;
 mod metrics;
 mod paramtype;
 mod stats;
@@ -75,8 +76,11 @@ pub fn start_axum_in_thread(
 }
 
 fn get_router(appstate: AppState) -> Router {
+    let mcp_service = mcp::create_mcp_service(appstate.clone());
+
     let uncached = Router::new()
         .route("/metrics", get(endpoint_get_metrics))
+        .nest_service("/mcp", mcp_service)
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
         .layer(middleware::from_fn_with_state(appstate.clone(), access_log));
