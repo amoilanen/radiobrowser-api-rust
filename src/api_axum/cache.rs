@@ -2,15 +2,25 @@ use super::AppState;
 use axum::{
     body::Body,
     extract::State,
-    http::{Request, StatusCode},
+    http::{Method, Request, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use sha2::{Digest, Sha256};
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct CachedResponse {
     content_type: String,
     body: String,
+}
+
+fn compute_cache_key(path: &str, query: &str, body: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(query.as_bytes());
+    hasher.update(b"\n");
+    hasher.update(body.as_bytes());
+    let result = hasher.finalize();
+    format!("cache:{}:{:x}", path, result)
 }
 
 // Cache middleware
@@ -19,7 +29,24 @@ pub async fn cache_layer(
     req: Request<Body>,
     next: Next,
 ) -> Response {
-    let cache_key = format!("cache:{}", req.uri().path());
+    let path = req.uri().path().to_string();
+    let query = req.uri().query().unwrap_or("").to_string();
+    let method = req.method().clone();
+
+    let (cache_key, req) = if method == Method::POST {
+        let (parts, body) = req.into_parts();
+        let bytes = match axum::body::to_bytes(body, usize::MAX).await {
+            Ok(b) => b,
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+        let body_str = String::from_utf8_lossy(&bytes);
+        let key = compute_cache_key(&path, &query, &body_str);
+        let req = Request::from_parts(parts, Body::from(bytes));
+        (key, req)
+    } else {
+        let key = compute_cache_key(&path, &query, "");
+        (key, req)
+    };
 
     // Try to get from cache
     if let Some(cached) = state.cache.get(&cache_key) {
