@@ -34,7 +34,7 @@ impl ApiLanguage {
         })
     }
 
-    fn serialize_to_json<I, P>(entries: I) -> Result<String>
+    pub fn serialize_to_json<I, P>(entries: I) -> Result<String>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiLanguage>,
@@ -43,7 +43,7 @@ impl ApiLanguage {
         Ok(serde_json::to_string(&list)?)
     }
 
-    fn serialize_to_csv<I, P>(entries: I) -> Result<String>
+    pub fn serialize_to_csv<I, P>(entries: I) -> Result<String>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiLanguage>,
@@ -59,7 +59,7 @@ impl ApiLanguage {
         Ok(String::from_utf8(x).unwrap_or("encoding error".to_string()))
     }
 
-    fn serialize_to_xml<I, P>(entries: I) -> std::io::Result<String>
+    pub fn serialize_to_xml<I, P>(entries: I) -> std::io::Result<String>
     where
         I: IntoIterator<Item = P>,
         P: Into<ApiLanguage>,

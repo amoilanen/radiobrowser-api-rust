@@ -8,6 +8,7 @@ use std::sync::Arc;
 pub struct AppState {
     pub config: Arc<Config>,
     pub db_readonly: MysqlConnection,
+    pub db_readwrite: MysqlConnection,
     pub cache: GenericCache,
     pub registry: RegistryLinks,
 }

@@ -296,7 +296,7 @@ fn mainloopitem(
             let registry = prometheus_exporter::create_registry(&config.prometheus_exporter_prefix).expect("Unable to create prometheus registry.");
             let cache = GenericCache::new(config.cache_type.clone().into(), config.cache_url.clone(), config.cache_ttl.as_secs().try_into().expect("cache-ttl is too high"));
 
-            let _axum_handle = start_axum_in_thread(connection_readonly.clone(), config.clone(), registry.clone(), cache.clone());
+            let _axum_handle = start_axum_in_thread(connection_readwrite.clone(), connection_readonly.clone(), config.clone(), registry.clone(), cache.clone());
             api::start(connection_readwrite, connection_readonly, config, registry, cache);
         }
         ConfigSubCommand::CleanUpWorker => {
@@ -306,7 +306,7 @@ fn mainloopitem(
             let registry = prometheus_exporter::create_registry(&config.prometheus_exporter_prefix).expect("Unable to create prometheus registry.");
             let cache = GenericCache::new(config.cache_type.clone().into(), config.cache_url.clone(), config.cache_ttl.as_secs().try_into().expect("cache-ttl is too high"));
 
-            let _axum_handle = start_axum_in_thread(connection_readonly.clone(), config.clone(), registry.clone(), cache.clone());
+            let _axum_handle = start_axum_in_thread(connection_readwrite.clone(), connection_readonly.clone(), config.clone(), registry.clone(), cache.clone());
             start_cleanup_jobs(connection_readwrite.clone());
             api::start(connection_readwrite, connection_readonly, config, registry, cache);
         }

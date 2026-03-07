@@ -1,18 +1,39 @@
 mod appstate;
 mod cache;
+mod codecs;
 mod config;
 mod countries;
 mod countrycodes;
+mod languages;
 mod logs;
 mod metrics;
 mod paramtype;
+mod states;
 mod stats;
+mod tags;
+mod vote;
 
+use crate::api_axum::codecs::{
+    endpoint_get_codecs, endpoint_get_codecs_filtered, endpoint_post_codecs,
+    endpoint_post_codecs_filtered,
+};
 use crate::api_axum::countries::{endpoint_post_countries, endpoint_post_countries_filtered};
 use crate::api_axum::countrycodes::{
     endpoint_get_countrycodes, endpoint_get_countrycodes_filtered, endpoint_post_countrycodes,
     endpoint_post_countrycodes_filtered,
 };
+use crate::api_axum::languages::{
+    endpoint_get_languages, endpoint_get_languages_filtered, endpoint_post_languages,
+    endpoint_post_languages_filtered,
+};
+use crate::api_axum::states::{
+    endpoint_get_states, endpoint_get_states_filtered, endpoint_post_states,
+    endpoint_post_states_filtered,
+};
+use crate::api_axum::tags::{
+    endpoint_get_tags, endpoint_get_tags_filtered, endpoint_post_tags, endpoint_post_tags_filtered,
+};
+use crate::api_axum::vote::endpoint_vote;
 use crate::{api::cache::GenericCache, api_axum::countries::endpoint_get_countries_filtered};
 use crate::{config::Config, db::MysqlConnection, prometheus_exporter::RegistryLinks};
 pub use appstate::AppState;
@@ -32,6 +53,7 @@ use std::{sync::Arc, thread};
 use tower_http::cors::CorsLayer;
 
 pub fn start_axum_in_thread(
+    connection_readwrite: MysqlConnection,
     connection_readonly: MysqlConnection,
     config: Config,
     registry: RegistryLinks,
@@ -58,6 +80,7 @@ pub fn start_axum_in_thread(
         let state = AppState {
             config: Arc::new(config),
             db_readonly: connection_readonly,
+            db_readwrite: connection_readwrite,
             cache,
             registry,
         };
@@ -82,6 +105,8 @@ pub fn start_axum_in_thread(
 fn get_router(appstate: AppState) -> Router {
     let uncached = Router::new()
         .route("/metrics", get(endpoint_get_metrics))
+        .route("/{format}/vote/{uuid}", get(endpoint_vote))
+        .route("/{format}/vote/{uuid}", post(endpoint_vote))
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
         .layer(middleware::from_fn_with_state(appstate.clone(), access_log));
@@ -108,6 +133,43 @@ fn get_router(appstate: AppState) -> Router {
         .route(
             "/{format}/countrycodes/{filter}",
             post(endpoint_post_countrycodes_filtered),
+        )
+        .route("/{format}/languages", get(endpoint_get_languages))
+        .route(
+            "/{format}/languages/{filter}",
+            get(endpoint_get_languages_filtered),
+        )
+        .route("/{format}/languages", post(endpoint_post_languages))
+        .route(
+            "/{format}/languages/{filter}",
+            post(endpoint_post_languages_filtered),
+        )
+        .route("/{format}/codecs", get(endpoint_get_codecs))
+        .route(
+            "/{format}/codecs/{filter}",
+            get(endpoint_get_codecs_filtered),
+        )
+        .route("/{format}/codecs", post(endpoint_post_codecs))
+        .route(
+            "/{format}/codecs/{filter}",
+            post(endpoint_post_codecs_filtered),
+        )
+        .route("/{format}/tags", get(endpoint_get_tags))
+        .route("/{format}/tags/{filter}", get(endpoint_get_tags_filtered))
+        .route("/{format}/tags", post(endpoint_post_tags))
+        .route(
+            "/{format}/tags/{filter}",
+            post(endpoint_post_tags_filtered),
+        )
+        .route("/{format}/states", get(endpoint_get_states))
+        .route(
+            "/{format}/states/{filter}",
+            get(endpoint_get_states_filtered),
+        )
+        .route("/{format}/states", post(endpoint_post_states))
+        .route(
+            "/{format}/states/{filter}",
+            post(endpoint_post_states_filtered),
         )
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
