@@ -2754,6 +2754,9 @@ fn filter_order_1_n(order: &str) -> Result<&str> {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 fn fix_url(u: &str, allow_empty: bool) -> anyhow::Result<String> {
     let url_str = u.trim();
     if url_str.is_empty() {

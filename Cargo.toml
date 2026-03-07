@@ -51,6 +51,10 @@ uuid = { version = "1.22.0", features = ["serde", "v4"] }
 website-icon-extract = "0.5.6"
 xml_writer = "0.4.0"
 
+[dev-dependencies]
+testcontainers = "0.27"
+testcontainers-modules = { version = "0.15", features = ["mysql"] }
+
 [package.metadata.deb]
 maintainer = "sailor <segler_alex@web.de>"
 copyright = "2018, sailor <segler_alex@web.de>"
