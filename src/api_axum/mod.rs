@@ -2,12 +2,17 @@ mod appstate;
 mod cache;
 mod config;
 mod countries;
+mod countrycodes;
 mod logs;
 mod metrics;
 mod paramtype;
 mod stats;
 
 use crate::api_axum::countries::{endpoint_post_countries, endpoint_post_countries_filtered};
+use crate::api_axum::countrycodes::{
+    endpoint_get_countrycodes, endpoint_get_countrycodes_filtered, endpoint_post_countrycodes,
+    endpoint_post_countrycodes_filtered,
+};
 use crate::{api::cache::GenericCache, api_axum::countries::endpoint_get_countries_filtered};
 use crate::{config::Config, db::MysqlConnection, prometheus_exporter::RegistryLinks};
 pub use appstate::AppState;
@@ -93,6 +98,16 @@ fn get_router(appstate: AppState) -> Router {
         .route(
             "/{format}/countries/{filter}",
             post(endpoint_post_countries_filtered),
+        )
+        .route("/{format}/countrycodes", get(endpoint_get_countrycodes))
+        .route(
+            "/{format}/countrycodes/{filter}",
+            get(endpoint_get_countrycodes_filtered),
+        )
+        .route("/{format}/countrycodes", post(endpoint_post_countrycodes))
+        .route(
+            "/{format}/countrycodes/{filter}",
+            post(endpoint_post_countrycodes_filtered),
         )
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
